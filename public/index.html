@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#faf8f3">
+<title>Яблочково — меню и продуктовая корзина</title>
+<meta name="description" content="Подберите меню на несколько дней и соберите продуктовую корзину по ценам магазинов.">
+<link rel="icon" href="/apple.png" type="image/png">
+<link rel="stylesheet" href="/styles.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap top">
+    <a href="/" class="brand"><span class="mark" aria-hidden="true"><i></i></span>Яблочково</a>
+    <a class="base-nav" id="base-link" href="/base">База продуктов</a>
+    <label class="location"><span aria-hidden="true">⌖</span><span class="sr-only">Город</span><select id="city"><option value="moscow">Москва</option><option value="petersburg">Санкт-Петербург</option></select></label>
+  </div>
+</header>
+<main class="wrap">
+  <section class="hero" aria-labelledby="title">
+    <div class="hero-text">
+      <h1 id="title">Меню под<br><em>ваш бюджет</em></h1>
+      <p>Завтраки, обеды и ужины на несколько дней. Цены сетей вашего города и один список покупок.</p>
+      <a class="hero-link" href="#planner">Подобрать меню</a>
+    </div>
+    <div class="hero-image"><img src="/bowl.jpg" width="800" height="800" alt=""></div>
+  </section>
+  <section id="planner" class="workspace" aria-label="Планировщик">
+    <aside class="settings">
+      <h2>Настройки</h2>
+      <div class="setting budget-setting">
+        <label for="budget">Бюджет на продукты</label>
+        <div class="money"><input id="budget" type="number" inputmode="numeric" min="100" max="100000" value="3500" step="1"><span>₽</span></div>
+        <input id="range" type="range" min="300" max="12000" step="100" value="3500" aria-label="Бюджет на продукты">
+        <div class="range-labels"><span>300 ₽</span><span>12 000 ₽</span></div>
+      </div>
+      <div class="setting choice-grid">
+        <div><span id="people-label">Человек</span><div id="people" class="segmented" role="group" aria-labelledby="people-label"></div></div>
+        <div><span id="days-label">Дней</span><div id="days" class="segmented" role="group" aria-labelledby="days-label"></div></div>
+      </div>
+      <div class="setting energy-setting">
+        <label for="calories">Калории на человека в день</label>
+        <div class="energy-input"><input id="calories" type="number" min="300" max="6000" step="1" placeholder="Без цели" aria-describedby="energy-help"><span>ккал</span></div>
+        <small id="energy-help">По желанию. Порции подстроятся под цель.</small>
+      </div>
+      <div class="setting"><h3>Магазины</h3><div id="stores" class="stores"></div>
+        <button type="button" id="refresh" class="link-button"><span aria-hidden="true">↻</span> Обновить цены</button>
+        <small class="sync-note" id="sync-info" role="status"></small>
+      </div>
+      <div class="setting exclusions"><h3>Исключить из меню</h3><div id="preferences" class="preferences" role="group" aria-label="Исключить из меню"></div></div>
+      <div class="setting personal"><h3>Мои предпочтения</h3>
+        <label for="max-minutes">Время на одно блюдо</label><select id="max-minutes"><option value="0">Любое</option><option value="15">До 15 минут</option><option value="25">До 25 минут</option><option value="40">До 40 минут</option><option value="60">До часа</option></select>
+        <label><input type="checkbox" id="no-oven"> Готовлю без духовки</label>
+        <details><summary>Любимые и нелюбимые продукты</summary><p>Любимые появляются чаще. Исключённые продукты не попадают в рецепты.</p>
+          <label for="taste-key">Продукт</label><select id="taste-key"></select>
+          <div class="taste-buttons"><button id="like">Люблю</button><button id="avoid">Не ем</button></div><div id="taste-list"></div>
+        </details>
+      </div>
+    </aside>
+    <div class="results">
+      <header class="result-title"><div><h2>Ваше меню</h2><p id="subtitle"></p></div><span id="source-status" class="source-status" aria-live="polite"></span></header>
+      <div id="result-status" class="sr-only" aria-live="polite"></div>
+      <section class="chef-panel"><div><h3>Кухня Яблочково</h3><p>Соберите другую подборку или попросите повара заменить одно блюдо.</p></div>
+        <button id="remix">Другая подборка</button><label>Повар для замены<select id="chef-engine"><option value="builtin">Встроенный конструктор</option><option value="ollama">Локальная модель Ollama</option></select></label>
+        <div id="wish-field" hidden><label for="chef-wish">Пожелание повару</label><textarea id="chef-wish" rows="2" maxlength="300" placeholder="Например, хочу хрустящую корочку и кисло-сладкий соус"></textarea></div>
+        <small id="chef-info"></small>
+      </section>
+      <div id="content"></div><p id="swap-status" role="status"></p>
+    </div>
+  </section>
+</main>
+<dialog id="quick-product" aria-labelledby="quick-title">
+  <form method="dialog"><button aria-label="Закрыть карточку" autofocus>×</button></form>
+  <div id="quick-body"></div>
+</dialog>
+<footer class="site-footer wrap"><span>Яблочково</span><span>Цены по городу. Наличие и доставка не учитываются.</span></footer>
+</body>
+</html>

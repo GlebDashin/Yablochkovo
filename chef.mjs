@@ -1,0 +1,51 @@
+// Each technique defines compatible ingredients, their roles and cooking order.
+const grains=[
+  ['buckwheat','гречка','гречку',80],['rice','рис','рис',80],
+  ['bulgur','булгур','булгур',80],['couscous','кускус','кускус',80],
+];
+const greens=[
+  ['zucchini','кабачком','кабачок',140],['broccoli','брокколи','брокколи',120],
+  ['carrot','морковью','морковь',90],['pepper','перцем','перец',110],
+  ['mushroom','шампиньонами','шампиньоны',100],
+];
+const fillings=[
+  ['chicken','курицей','куриное филе',130],['turkey','индейкой','филе индейки',130],
+  ['cod','минтаем','филе минтая',150],['lentils','чечевицей','чечевицу',65],
+];
+const fruit=[['apple','яблоком','яблоко',130],['banana','бананом','банан',100],['berries','черникой','чернику',75],['orange','апельсином','апельсин',110]];
+const dairy=[['cottage','творожным кремом','творог',120],['yogurt','йогуртом','йогурт',120]];
+const cap=s=>s[0].toUpperCase()+s.slice(1);
+function grainPrep(g){
+  return g[0]==='couscous'?'Залейте кускус кипятком по инструкции, накройте и разрыхлите вилкой.':'Сварите '+g[2]+' по инструкции на упаковке.';
+}
+function proteinPrep(f){
+  if(f[0]==='lentils') return 'Отдельно отварите чечевицу до мягкости и слейте воду.';
+  if(f[0]==='cod') return 'Проверьте филе на кости. Потушите его с ложкой воды до готовности и разберите на хлопья.';
+  return 'Нарежьте '+f[2]+' мелкими кусочками и обжарьте в части масла до полной готовности.';
+}
+function make(family,slot,name,parts,extras,method,minutes){
+  const items=Object.fromEntries(parts.map(([key,,,grams])=>[key,grams]));
+  return {id:['chef',family,slot,...parts.map(p=>p[0]),...Object.keys(extras)].join('-'),slot,name,items:{...items,...extras},method,minutes,generated:true};
+}
+export function* kitchen(){
+  for(const g of grains) for(const v of greens) for(const f of fillings){
+    const parts=[g,v,f], main=cap(g[1])+' с '+f[1]+' и '+v[1];
+    yield make('skillet','dinner',main+' на сковороде',parts,{oil:9},grainPrep(g)+' '+proteinPrep(f)+' Нарежьте '+v[2]+' и подрумяньте в масле. Вмешайте крупу и начинку, прогрейте вместе одну минуту.',35);
+    yield make('soup','lunch','Густая похлёбка с '+f[1]+' и '+v[1]+' · '+g[1],parts,{onion:30,oil:7},proteinPrep(f)+' Нарежьте '+v[2]+'. Припустите овощи с луком в масле, влейте воду и варите до мягкости. '+grainPrep(g)+' Соедините крупу и начинку с овощами, доведите до кипения.',40);
+    yield make('crust','dinner','Запеканка с '+f[1]+' под сырной корочкой · '+g[1]+' с '+v[1],parts,{oil:6,cheese:25},grainPrep(g)+' '+proteinPrep(f)+' Нарежьте '+v[2]+' и обжарьте до мягкости. Смешайте всё в форме, натрите сверху сыр и запекайте при 190 °C до румяной корочки.',45);
+  }
+  for(const g of grains) for(const f of fruit) for(const d of dairy){
+    const fruitPrep=f[0]==='berries'?'Прогрейте чернику в сотейнике.':'Очистите и нарежьте '+f[2]+'.';
+    yield make('layers','breakfast',cap(g[1])+' с '+f[1]+' и '+d[1],[g,f,d],{},grainPrep(g)+' '+fruitPrep+' Размешайте '+d[2]+' с ложкой воды до гладкости. Соберите в миске слоями и подайте.',g[0]==='couscous'?12:25);
+  }
+  for(const v of greens) for(const base of [['potato','картофельные','картофель',230],['zucchini','кабачковые','кабачок',220],['carrot','морковные','морковь',160]]){
+    if(v[0]===base[0]) continue;
+    yield make('cakes','breakfast',cap(base[1])+' оладьи с '+v[1],[base,v],{eggs:1,oats:35,oil:8},'Мелко нарежьте '+v[2]+' и обжарьте до мягкости. Натрите и отожмите '+base[2]+'. Смешайте овощи с яйцом и измельчёнными хлопьями. Обжарьте тонкие оладьи с обеих сторон, доведите под крышкой до готовности.',25);
+  }
+  for(const g of grains) for(const v of [['cucumber','огурцом','огурец',100],['tomato','томатами','помидоры',120],['pepper','перцем','перец',90]]){
+    for(const f of [['tuna','тунцом','тунец',100],['cheese','сыром','сыр',45],['eggs','яйцом','яйцо',2]]){
+      const prep=f[0]==='eggs'?'Сварите яйца вкрутую и нарежьте.':f[0]==='tuna'?'Слейте жидкость с тунца и разделите его на кусочки.':'Нарежьте сыр кубиками.';
+      for(const slot of ['lunch','dinner']) yield make('salad',slot,'Тёплый салат с '+f[1]+' и '+v[1]+' · '+g[1],[g,v,f],{oil:6},grainPrep(g)+' '+prep+' Нарежьте '+v[2]+', соедините с тёплой крупой и начинкой, заправьте маслом.',g[0]==='couscous'?15:25);
+    }
+  }
+}
