@@ -1,45 +1,90 @@
+// FoodData Central SR Legacy. Values are for the edible part per 100 g, 100 ml or one egg.
 export const ingredients = {
-  oats: {name:'Овсяные хлопья', query:'хлопья овсяные', match:/хлопья овсян|овсяные хлопья|геркулес/i, nutrition:[350,12,6,62], exclude:['gluten']},
-  milk: {name:'Молоко', query:'молоко питьевое', match:/молоко/i, reject:/сгущ|сухое|кокос|топлён|шоколад|овсян|миндал|для кофе/i, unit:'мл', nutrition:[52,3,2.5,4.7], exclude:['dairy']},
-  banana: {name:'Бананы', query:'бананы', match:/банан/i, reject:/чипсы|сушен|сушён|пюре|вкус|батончик|напит|йогурт/i, yield:.65, nutrition:[89,1.1,.3,23]},
-  rice: {name:'Рис', query:'рис длиннозерный', match:/рис\s/i, reject:/с овощ|с мяс|готов|ролл|хлопья|лапша/i, nutrition:[345,7,1,77]},
-  chicken: {name:'Куриное филе', query:'филе грудки куриное', match:/филе/i, reject:/бедр|индей|копч|жарен|маринад|колбас|наггетс|готов|паниров/i, nutrition:[113,23,2,0], exclude:['meat']},
-  carrot: {name:'Морковь', query:'морковь свежая', match:/морковь/i, reject:/корейск|салат|сок|суш|пюре|тёрта|терта|по-корей/i, nutrition:[41,.9,.2,10]},
-  buckwheat: {name:'Гречка', query:'гречка ядрица', match:/греч/i, reject:/с мяс|с гриб|хлопья|мука|лапша|готов/i, nutrition:[340,13,3.4,68]},
-  tomato: {name:'Помидоры', query:'томаты свежие', match:/томат|помидор/i, reject:/соус|паста|сок|марин|консерв|вялен|пюре|рублен|банке|резан|в собственном/i, nutrition:[18,.9,.2,3.9]},
-  pasta: {name:'Макароны', query:'макароны спагетти', match:/спагетти|макарон/i, reject:/готов|в соусе|быстрого/i, nutrition:[350,12,1.4,70], exclude:['gluten']},
-  cottage: {name:'Творог', query:'творог 5%', match:/творог\s/i, reject:/масса|зернен|зернён|сырок|персик|изюм|ягод|шоколад|клубник/i, nutrition:[121,17,5,2], exclude:['dairy']},
-  apple: {name:'Яблоки', query:'яблоки свежие', match:/яблок/i, reject:/сок|чипс|суш|пюре|вкус|уксус|зефир|мармелад/i, yield:.9,nutrition:[52,.3,.2,14]},
-  potato: {name:'Картофель', query:'картофель свежий', match:/картофель/i, reject:/фри|пюре|заморож|в мундире|чипс|дольки|соус/i, yield:.85,nutrition:[77,2,.1,17]},
-  eggs: {name:'Яйца', query:'яйцо куриное 10', match:/яйц/i,reject:/перепел|сух|меланж|порошок|шоколад/i,unit:'шт',nutrition:[71,6.3,4.8,.4],exclude:['egg']},
-  oil: {name:'Растительное масло',query:'масло подсолнечное рафинированное', match:/подсолнеч/i,reject:/смесь|оливков/i,unit:'мл',nutrition:[830,0,92,0]},
-  lentils: {name:'Чечевица',query:'чечевица крупа',match:/чечевиц/i,reject:/суп|готов|консерв|мука/i,nutrition:[340,24,1.6,56]},
-  beans: {name:'Фасоль сухая',query:'фасоль сухая красная',match:/фасоль/i,reject:/соус|консерв|струч|собствен|жестя|томат|зелена|готов|банке|в заливк/i,nutrition:[310,22,1.2,56]},
-  turkey: {name:'Филе индейки',query:'филе грудки индейки',match:/индейк.{0,16}филе|филе.{0,26}индейк/i,reject:/копч|маринад|панир|нарезк|колбас|ветчин|пастром|бедро/i,nutrition:[110,23,2,0],exclude:['meat']},
-  cod: {name:'Филе минтая',query:'филе минтая замороженное',match:/минта.{0,24}филе|филе.{0,24}минта/i,reject:/палочк|сыр|панир|жарен|соус|копчен/i,nutrition:[76,16,1,0],exclude:['fish']},
-  tuna: {name:'Тунец в собственном соку',query:'тунец в собственном соку',match:/тунец.{0,75}(?:соку|натуральн)/i,reject:/в масле|паштет|салат|для кош/i,nutrition:[116,25,1,0],exclude:['fish']},
-  pepper: {name:'Сладкий перец',query:'перец сладкий',match:/^перец.{0,50}(?:сладкий|болгарск)/i,reject:/молот|сушен|гриль|марин/i,nutrition:[27,1,0,6]},
-  zucchini: {name:'Кабачок',query:'кабачок',match:/^(?:кабач|цукин)/i,reject:/икра|пюре|жарен|марин|суш/i,nutrition:[24,1,0,5]},
-  cabbage: {name:'Белокочанная капуста',query:'капуста белокочанная',match:/капуст.*белокочан/i,reject:/кваш|рублен|суш|марин/i,nutrition:[25,1.3,.1,5.8]},
-  onion: {name:'Репчатый лук',query:'лук репчатый',match:/лук.*репчат/i,reject:/суш|жарен|марин|молот/i,nutrition:[40,1.1,.1,9.3],yield:.9},
-  cucumber: {name:'Огурцы',query:'огурцы свежие',match:/^огурц/i,reject:/солен|солён|марин|консерв|бочк|корей/i,nutrition:[15,.7,.1,3.6]},
-  beet: {name:'Свёкла',query:'свекла свежая',match:/^св[её]кл/i,reject:/вар[её]н|печ[её]н|марин|суш|пюре/i,nutrition:[43,1.6,.2,9.6],yield:.88},
-  broccoli: {name:'Брокколи',query:'брокколи замороженная',match:/брокколи/i,reject:/смесь|ассорти|суп|пюре|соус|с цветной|и цветная/i,nutrition:[34,2.8,.4,6.6]},
-  mushroom: {name:'Шампиньоны',query:'шампиньоны свежие',match:/^шампиньон|^грибы шампиньон/i,reject:/марин|резан|консерв|суш|соус|пюре/i,nutrition:[22,3.1,.3,3.3]},
-  bulgur: {name:'Булгур',query:'булгур крупа',match:/булгур/i,reject:/с овощ|с гриб|с мяс|готов|смесь/i,nutrition:[342,12,1.3,76],exclude:['gluten']},
-  couscous: {name:'Кускус',query:'кускус крупа',match:/кус.?кус/i,reject:/с овощ|готов|приправа|с гриб|с мяс/i,nutrition:[360,12,1,73],exclude:['gluten']},
-  bread: {name:'Ржаной хлеб',query:'хлеб ржаной нарезка',match:/хлеб.{0,30}(?:ржан|бородин|дарниц)/i,reject:/сухар|чипс|смесь/i,nutrition:[210,6.5,1.4,42],exclude:['gluten']},
-  yogurt: {name:'Натуральный йогурт',query:'йогурт натуральный без сахара',match:/йогурт/i,reject:/вкус|клубник|черник|злак|персик|малина|фрукт|вишн|манго|груш|кокос|ложк|питьев|яблок|слив[аыу]|карамел|шоколад|ванил|протеин|банан|мед|мёд|гранола/i,nutrition:[65,5,3,5],exclude:['dairy']},
-  sourcream: {name:'Сметана',query:'сметана 15%',match:/^сметана/i,reject:/продукт|чеснок|соус/i,nutrition:[162,2.6,15,3.6],exclude:['dairy']},
-  cheese: {name:'Полутвёрдый сыр',query:'сыр гауда',match:/^сыр.*гауда/i,reject:/плавлен|продукт|соус|снек/i,nutrition:[350,25,27,2],exclude:['dairy']},
-  berries: {name:'Замороженная черника',query:'черника',match:/^черника|заморож.*черник/i,reject:/смесь|тесто|торт|десерт|пюре/i,nutrition:[50,.9,.4,11]},
-  orange: {name:'Апельсины',query:'апельсины весовые',match:/^апельсин/i,reject:/сок|суш|цукат|пюре/i,nutrition:[47,.9,.1,12],yield:.75},
-  cannedcorn: {name:'Кукуруза в банке',query:'кукуруза сладкая консервированная',match:/кукуруз.*(?:сладк|консерв|жест|банке)/i,reject:/хлопья|мука|крупа|палоч|чипс|попкорн|заморож|почат/i,nutrition:[79,2.6,1.2,14],yield:.72},
+  oats: {name:'Овсяные хлопья', query:'хлопья овсяные', match:/хлопья овсян|овсяные хлопья|геркулес/i, nutrition:[379,13.15,6.52,67.7], exclude:['gluten'], fdc:173904},
+  milk: {name:'Молоко', query:'молоко питьевое', match:/молоко/i, reject:/сгущ|сухое|кокос|топлён|шоколад|овсян|миндал|для кофе/i, unit:'мл', nutrition:[54.59,3.09,2.58,4.84], exclude:['dairy']},
+  banana: {name:'Бананы', query:'бананы', match:/банан/i, reject:/чипсы|сушен|сушён|пюре|вкус|батончик|напит|йогурт/i, yield:.65, nutrition:[89,1.09,0.33,22.84], fdc:173944},
+  rice: {name:'Рис', query:'рис длиннозерный', match:/рис\s/i, reject:/с овощ|с мяс|готов|ролл|хлопья|лапша/i, nutrition:[365,7.13,0.66,79.95], fdc:169756},
+  chicken: {name:'Куриное филе', query:'филе грудки куриное', match:/филе/i, reject:/бедр|индей|копч|жарен|маринад|колбас|наггетс|готов|паниров/i, nutrition:[120,22.5,2.62,0], exclude:['meat'], fdc:171077},
+  carrot: {name:'Морковь', query:'морковь свежая', match:/морковь/i, reject:/корейск|салат|сок|суш|пюре|тёрта|терта|по-корей/i, nutrition:[41,0.93,0.24,9.58], fdc:170393},
+  buckwheat: {name:'Гречка', query:'гречка ядрица', match:/греч/i, reject:/с мяс|с гриб|хлопья|мука|лапша|готов/i, nutrition:[346,11.73,2.71,74.95], fdc:170685},
+  tomato: {name:'Помидоры', query:'томаты свежие', match:/томат|помидор/i, reject:/соус|паста|сок|марин|консерв|вялен|пюре|рублен|банке|резан|в собственном/i, nutrition:[18,0.88,0.2,3.89], fdc:170457},
+  pasta: {name:'Макароны', query:'макароны спагетти', match:/спагетти|макарон/i, reject:/готов|в соусе|быстрого/i, nutrition:[371,13.04,1.51,74.67], exclude:['gluten'], fdc:168927},
+  cottage: {name:'Творог', query:'творог 5%', match:/творог\s/i, reject:/масса|зернен|зернён|сырок|персик|изюм|ягод|шоколад|клубник/i, nutrition:[121,16,5,3], exclude:['dairy']},
+  apple: {name:'Яблоки', query:'яблоки свежие', match:/яблок/i, reject:/сок|чипс|суш|пюре|вкус|уксус|зефир|мармелад/i, yield:.9,nutrition:[52,0.26,0.17,13.81], fdc:171688},
+  potato: {name:'Картофель', query:'картофель свежий', match:/картофель/i, reject:/фри|пюре|заморож|в мундире|чипс|дольки|соус/i, yield:.85,nutrition:[77,2.05,0.09,17.49], fdc:170026},
+  eggs: {name:'Яйца', query:'яйцо куриное 10', match:/яйц/i,reject:/перепел|сух|меланж|порошок|шоколад/i,unit:'шт',nutrition:[71.5,6.28,4.75,0.36],exclude:['egg'], fdc:171287},
+  oil: {name:'Растительное масло',query:'масло подсолнечное рафинированное', match:/подсолнеч/i,reject:/смесь|оливков/i,unit:'мл',nutrition:[813.28,0,92,0], fdc:171025},
+  lentils: {name:'Чечевица',query:'чечевица крупа',match:/чечевиц/i,reject:/суп|готов|консерв|мука/i,nutrition:[352,24.63,1.06,63.35], fdc:172420},
+  beans: {name:'Фасоль сухая',query:'фасоль сухая красная',match:/фасоль/i,reject:/соус|консерв|струч|собствен|жестя|томат|зелена|готов|банке|в заливк/i,nutrition:[337,22.53,1.06,61.29], fdc:173744},
+  turkey: {name:'Филе индейки',query:'филе грудки индейки',match:/индейк.{0,16}филе|филе.{0,26}индейк/i,reject:/копч|маринад|панир|нарезк|колбас|ветчин|пастром|бедро/i,nutrition:[114,23.34,2.33,0],exclude:['meat'], fdc:174515},
+  cod: {name:'Филе минтая',query:'филе минтая замороженное',match:/минта.{0,24}филе|филе.{0,24}минта/i,reject:/палочк|сыр|панир|жарен|соус|копчен/i,nutrition:[76,17.17,0.82,0],exclude:['fish'], fdc:173725},
+  tuna: {name:'Тунец в собственном соку',query:'тунец в собственном соку',match:/тунец.{0,75}(?:соку|натуральн)/i,yield:.72,reject:/в масле|паштет|салат|для кош/i,nutrition:[86,19.44,0.96,0],exclude:['fish'], fdc:173709},
+  pepper: {name:'Сладкий перец',query:'перец сладкий',match:/^перец.{0,50}(?:сладкий|болгарск)/i,reject:/молот|сушен|гриль|марин/i,nutrition:[26,0.99,0.3,6.03], fdc:170108},
+  zucchini: {name:'Кабачок',query:'кабачок',match:/^(?:кабач|цукин)/i,reject:/икра|пюре|жарен|марин|суш/i,nutrition:[17,1.21,0.32,3.11], fdc:169291},
+  cabbage: {name:'Белокочанная капуста',query:'капуста белокочанная',match:/капуст.*белокочан/i,reject:/кваш|рублен|суш|марин/i,nutrition:[25,1.28,0.1,5.8], fdc:169975},
+  onion: {name:'Репчатый лук',query:'лук репчатый',match:/лук.*репчат/i,reject:/суш|жарен|марин|молот/i,nutrition:[40,1.1,0.1,9.34],yield:.9, fdc:170000},
+  cucumber: {name:'Огурцы',query:'огурцы свежие',match:/^огурц/i,reject:/солен|солён|марин|консерв|бочк|корей/i,nutrition:[15,0.65,0.11,3.63], fdc:168409},
+  beet: {name:'Свёкла',query:'свекла свежая',match:/^св[её]кл/i,reject:/вар[её]н|печ[её]н|марин|суш|пюре/i,nutrition:[43,1.61,0.17,9.56],yield:.88, fdc:169145},
+  broccoli: {name:'Брокколи',query:'брокколи замороженная',match:/брокколи/i,reject:/смесь|ассорти|суп|пюре|соус|с цветной|и цветная/i,nutrition:[26,2.81,0.29,4.78], fdc:169968},
+  mushroom: {name:'Шампиньоны',query:'шампиньоны свежие',match:/^шампиньон|^грибы шампиньон/i,reject:/марин|резан|консерв|суш|соус|пюре/i,nutrition:[22,3.09,0.34,3.26], fdc:169251},
+  bulgur: {name:'Булгур',query:'булгур крупа',match:/булгур/i,reject:/с овощ|с гриб|с мяс|готов|смесь/i,nutrition:[342,12.29,1.33,75.87],exclude:['gluten'], fdc:170688},
+  couscous: {name:'Кускус',query:'кускус крупа',match:/кус.?кус/i,reject:/с овощ|готов|приправа|с гриб|с мяс/i,nutrition:[376,12.76,0.64,77.43],exclude:['gluten'], fdc:169699},
+  bread: {name:'Ржаной хлеб',query:'хлеб ржаной нарезка',match:/хлеб.{0,30}(?:ржан|бородин|дарниц)/i,reject:/сухар|чипс|смесь/i,nutrition:[259,8.5,3.3,48.3],exclude:['gluten'], fdc:172684},
+  yogurt: {name:'Натуральный йогурт',query:'йогурт натуральный без сахара',match:/йогурт/i,reject:/вкус|клубник|черник|злак|персик|малина|фрукт|вишн|манго|груш|кокос|ложк|питьев|яблок|слив[аыу]|карамел|шоколад|ванил|протеин|банан|мед|мёд|гранола/i,nutrition:[61,3.47,3.25,4.66],exclude:['dairy'], fdc:171284},
+  sourcream: {name:'Сметана',query:'сметана 15%',match:/^сметана/i,reject:/продукт|чеснок|соус/i,nutrition:[160,2.7,15,3.6],exclude:['dairy']},
+  cheese: {name:'Полутвёрдый сыр',query:'сыр гауда',match:/^сыр.*гауда/i,reject:/плавлен|продукт|соус|снек/i,nutrition:[356,24.94,27.44,2.22],exclude:['dairy'], fdc:171241},
+  berries: {name:'Замороженная черника',query:'черника',match:/^черника|заморож.*черник/i,reject:/смесь|тесто|торт|десерт|пюре/i,nutrition:[51,0.42,0.64,12.17], fdc:173950},
+  orange: {name:'Апельсины',query:'апельсины весовые',match:/^апельсин/i,reject:/сок|суш|цукат|пюре/i,nutrition:[47,0.94,0.12,11.75],yield:.75, fdc:169097},
+  cannedcorn: {name:'Кукуруза в банке',query:'кукуруза сладкая консервированная',match:/кукуруз.*(?:сладк|консерв|жест|банке)/i,reject:/хлопья|мука|крупа|палоч|чипс|попкорн|заморож|почат/i,nutrition:[67,2.29,1.22,14.34],yield:.72, fdc:169214},
 };
+export const dryIngredients=new Set(['oats','rice','buckwheat','pasta','lentils','beans','bulgur','couscous']);
+const drainedIngredients=new Set(['tuna','cannedcorn']);
+export function nutritionBasis(key){
+  const unit=ingredients[key].unit??'г';
+  if(unit==='шт') return '1 яйцо без скорлупы (около 50 г)';
+  if(dryIngredients.has(key)) return '100 г сухого продукта';
+  if(drainedIngredients.has(key)) return '100 г продукта без жидкости';
+  return '100 '+unit+' продукта';
+}
+export function productNutrition(product){
+  const key=product.ingredient;
+  const basis=typeof product.nutritionBasis==='string'?product.nutritionBasis.trim():'';
+  const explicitBasis=/(?:^|\s)100\s*(?:г(?:р)?|мл)(?:\s|[.,]|$)/i.test(basis) &&
+    !/готов|приготов|порци/i.test(basis);
+  if(explicitBasis && Array.isArray(product.nutrition) && product.nutrition.length===4 &&
+    product.nutrition.every(value=>Number.isFinite(value) && value>=0) && product.nutrition[0]>0){
+    return {values:product.nutrition,basis:'Данные магазина · '+basis};
+  }
+  const spec=ingredients[key];
+  return spec?{values:spec.nutrition,basis:'Справочно · '+nutritionBasis(key)}:null;
+}
+export function ingredientNutrition(key,quantity){
+  const spec=ingredients[key];
+  return spec.nutrition.map(value=>value*quantity/(spec.unit==='шт'?1:100));
+}
+export function nutritionTotals(items){
+  const total=[0,0,0,0];
+  for(const [key,quantity] of Object.entries(items)){
+    ingredientNutrition(key,quantity).forEach((value,i)=>{total[i]+=value;});
+  }
+  return total;
+}
 const meal=(id,slot,name,items,method='',minutes=25)=>({id,slot,name,items,method,minutes});
 export const recipes = [
-  meal('oats','breakfast','Овсянка с бананом',{oats:95,milk:200,banana:130},'Сварите овсянку на молоке. Банан нарежьте и добавьте в готовую кашу.',12),
-  meal('apple-oats','breakfast','Овсянка с яблоком',{oats:100,milk:200,apple:160},'Сварите хлопья на молоке. Добавьте нарезанное яблоко на последние минуты варки.',15),
+  meal('snack-apple','snack','Яблочные дольки',{apple:180},'Вымойте яблоко, удалите сердцевину и нарежьте дольками.',5),
+  meal('snack-banana','snack','Банан и апельсин',{banana:100,orange:100},'Очистите фрукты. Банан нарежьте, апельсин разделите на дольки.',5),
+  meal('snack-yogurt','snack','Йогурт с яблоком',{yogurt:150,apple:120},'Нарежьте яблоко мелкими кубиками и смешайте с йогуртом.',5),
+  meal('snack-cottage','snack','Творог с бананом',{cottage:125,banana:90},'Разомните банан вилкой и смешайте с творогом.',5),
+  meal('snack-toast','snack','Ржаные тосты с сыром',{bread:55,cheese:30},'Подсушите хлеб на сковороде и подайте с ломтиками сыра.',7),
+  meal('snack-veg','snack','Огурец и морковь с йогуртом',{cucumber:115,carrot:100,yogurt:65},'Нарежьте овощи палочками и подайте с йогуртом для обмакивания.',8),
+  meal('snack-egg','snack','Варёное яйцо и огурец',{eggs:1,cucumber:130},'Сварите яйцо вкрутую и подайте со свежим огурцом.',12),
+  meal('snack-oats','snack','Небольшая овсянка на молоке',{oats:45,milk:135},'Сварите хлопья на молоке до мягкости и подайте тёплыми.',12),
+  meal('oats-on-water','breakfast','Овсяная каша на воде',{oats:100},'Сварите хлопья на воде до мягкости по инструкции на упаковке.',12),
+  meal('milk-oats','breakfast','Молочная овсянка с йогуртом и бананом',{oats:65,milk:200,yogurt:145,banana:100},'Сварите хлопья на молоке до мягкости. Подавайте с натуральным йогуртом и бананом.',12),
+  meal('boiled-egg-toast','breakfast','Ржаные тосты с яйцом',{eggs:2,bread:95},'Сварите яйца вкрутую, нарежьте и подайте на подогретом хлебе.',12),
+  meal('milk-rice','breakfast','Молочная рисовая каша',{rice:100,milk:260},'Промойте рис и сварите с молоком и водой на слабом огне до мягкости.',25),
+  meal('oats','breakfast','Овсянка с бананом и творогом',{oats:65,milk:185,banana:110,cottage:115},'Сварите овсянку на молоке с небольшим количеством воды. Подавайте с нарезанным бананом и творогом.',12),
+  meal('apple-oats','breakfast','Овсянка с яблоком и творогом',{oats:65,milk:185,apple:140,cottage:115},'Сварите хлопья на молоке с небольшим количеством воды. Добавьте яблоко на последние минуты варки, а творог при подаче.',15),
   meal('cottage','breakfast','Творог с яблоком и бананом',{cottage:240,apple:170,banana:160},'Смешайте творог с нарезанными яблоком и бананом.',7),
   meal('eggs','breakfast','Омлет с картофелем',{eggs:3,potato:260,oil:12},'Отварите картофель, нарежьте и подрумяньте на сковороде. Залейте взбитыми яйцами, готовьте под крышкой.',30),
   meal('sweet-rice','breakfast','Рисовая каша с бананом',{rice:110,milk:200,banana:140},'Промойте рис, сварите с молоком на слабом огне. Нарежьте банан и добавьте перед подачей.',25),
@@ -118,4 +163,4 @@ export const recipes = [
   meal('pasta-bake','dinner','Гнёзда из спагетти с томатами и сыром',{pasta:110,tomato:170,cheese:50,eggs:1,oil:5},'Отварите спагетти до полуготовности, остудите и смешайте с яйцом. Сверните гнёзда в смазанной форме. Разложите внутрь томат и сыр, запеките до румяной корочки.',30),
 ];
 export const needsOven = meal => /духов|противн|запек|запеч|выпек|выпеч|выпека|запёк/i.test((meal.name??'')+' '+(meal.method??''));
-export const slots=['breakfast','lunch','dinner'];
+export const slots=['breakfast','lunch','dinner','snack'];

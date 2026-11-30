@@ -22,12 +22,12 @@
   <section class="hero" aria-labelledby="title">
     <div class="hero-text">
       <h1 id="title">Меню под<br><em>ваш бюджет</em></h1>
-      <p>Завтраки, обеды и ужины на несколько дней. Цены сетей вашего города и один список покупок.</p>
-      <a class="hero-link" href="#planner">Подобрать меню</a>
+      <p>Составьте меню на несколько дней, сравните цены магазинов и соберите список покупок.</p>
+      <a class="hero-link" href="/planner">Перейти к меню</a>
     </div>
     <div class="hero-image"><img src="/bowl.jpg" width="800" height="800" alt=""></div>
   </section>
-  <section id="planner" class="workspace" aria-label="Планировщик">
+  <section id="planner" class="workspace" hidden tabindex="-1" aria-label="Планировщик">
     <aside class="settings">
       <h2>Настройки</h2>
       <div class="setting budget-setting">
@@ -40,10 +40,15 @@
         <div><span id="people-label">Человек</span><div id="people" class="segmented" role="group" aria-labelledby="people-label"></div></div>
         <div><span id="days-label">Дней</span><div id="days" class="segmented" role="group" aria-labelledby="days-label"></div></div>
       </div>
+      <div class="setting"><span id="meals-label">Приёмов пищи в день</span><div id="mealsPerDay" class="segmented" role="group" aria-labelledby="meals-label"></div></div>
+      <div class="setting batch-setting">
+        <label for="batch-mode"><input id="batch-mode" type="checkbox"> Готовить за один день</label>
+        <small>Меню из нескольких партий с раскладкой по контейнерам на выбранные дни.</small>
+      </div>
       <div class="setting energy-setting">
         <label for="calories">Калории на человека в день</label>
-        <div class="energy-input"><input id="calories" type="number" min="300" max="6000" step="1" placeholder="Без цели" aria-describedby="energy-help"><span>ккал</span></div>
-        <small id="energy-help">По желанию. Порции подстроятся под цель.</small>
+        <div class="energy-input"><input id="calories" type="number" min="300" max="6000" step="1" placeholder="2000" aria-describedby="energy-help"><span>ккал</span></div>
+        <small id="energy-help">Если оставить пустым, меню рассчитано примерно на 2000 ккал в день.</small>
       </div>
       <div class="setting"><h3>Магазины</h3><div id="stores" class="stores"></div>
         <button type="button" id="refresh" class="link-button"><span aria-hidden="true">↻</span> Обновить цены</button>
@@ -62,8 +67,8 @@
     <div class="results">
       <header class="result-title"><div><h2>Ваше меню</h2><p id="subtitle"></p></div><span id="source-status" class="source-status" aria-live="polite"></span></header>
       <div id="result-status" class="sr-only" aria-live="polite"></div>
-      <section class="chef-panel"><div><h3>Кухня Яблочково</h3><p>Соберите другую подборку или попросите повара заменить одно блюдо.</p></div>
-        <button id="remix">Другая подборка</button><label>Повар для замены<select id="chef-engine"><option value="builtin">Встроенный конструктор</option><option value="ollama">Локальная модель Ollama</option></select></label>
+      <section class="chef-panel"><div><h3>Кухня Яблочково</h3><p id="chef-panel-description">Соберите другую подборку или попросите повара заменить одно блюдо.</p></div>
+        <button id="remix">Другая подборка</button><label id="chef-choice">Повар для замены<select id="chef-engine"><option value="builtin">Встроенный конструктор</option><option value="ollama">Локальная модель Ollama</option></select></label>
         <div id="wish-field" hidden><label for="chef-wish">Пожелание повару</label><textarea id="chef-wish" rows="2" maxlength="300" placeholder="Например, хочу хрустящую корочку и кисло-сладкий соус"></textarea></div>
         <small id="chef-info"></small>
       </section>
@@ -71,10 +76,16 @@
     </div>
   </section>
 </main>
+<button type="button" class="collectible" id="collectible" aria-label="Собрать яблоко" hidden><img src="/apple.png" alt=""></button>
+<div class="apple-basket" id="apple-basket" aria-label="Собрано яблок" role="status"><span id="apple-fill" aria-hidden="true"></span><span class="basket-shape" aria-hidden="true"></span><b id="apple-count">0</b></div>
+<dialog id="ingredient-editor" aria-labelledby="ingredient-title">
+  <form method="dialog"><button aria-label="Закрыть" autofocus>×</button></form>
+  <h2 id="ingredient-title"></h2><p id="ingredient-energy"></p><p id="ingredient-instructions"></p><div id="ingredient-options"></div>
+</dialog>
 <dialog id="quick-product" aria-labelledby="quick-title">
   <form method="dialog"><button aria-label="Закрыть карточку" autofocus>×</button></form>
   <div id="quick-body"></div>
 </dialog>
-<footer class="site-footer wrap"><span>Яблочково</span><span>Цены по городу. Наличие и доставка не учитываются.</span></footer>
+<footer class="site-footer wrap"><span>Яблочково</span><span>Стоимость доставки и наличие по вашему адресу уточняются в магазине.</span></footer>
 </body>
 </html>

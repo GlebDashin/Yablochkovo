@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {ingredients,slots,needsOven} from './recipes.mjs';
+import {ingredients,slots,needsOven,ingredientNutrition} from './recipes.mjs';
 
 const service='http://127.0.0.1:11434';
 export async function localModel(){
@@ -24,7 +24,7 @@ export function validateIdea(draft,{slot,keys,maxMinutes,noOven}){
     if(!keys.includes(p?.key) || !Object.hasOwn(ingredients,p.key) || Object.hasOwn(items,p.key)) throw Error('Ингредиент отсутствует в выбранном каталоге.');
     const spec=ingredients[p.key],n=p.quantity;
     if(!Number.isInteger(n)||n<1||n>(spec.unit==='шт'?5:p.key==='oil'?35:600)) throw Error('Неподходящее количество продукта.');
-    items[p.key]=n;energy+=spec.nutrition[0]*n/(spec.unit==='шт'?1:100);
+    items[p.key]=n;energy+=ingredientNutrition(p.key,n)[0];
   }
   if(energy<180 || energy>1400) throw Error('Порция выходит за рамки рецепта.');
   const name=draft.name.trim(),method=draft.steps.map(s=>s.trim()).join(' ');

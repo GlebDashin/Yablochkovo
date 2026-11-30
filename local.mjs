@@ -2,7 +2,7 @@ import {createServer} from 'node:http';
 import {spawn} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
-import {api} from './server.mjs';
+import {api,createLentaCart,createVkusCart} from './server.mjs';
 import {db,DB} from './storage.mjs';
 import {invent,localModel} from './ollama.mjs';
 
@@ -17,10 +17,10 @@ function refresh(force=false){
   sync.once('exit',code=>{lastResult={ok:code===0,finished:Date.now()};sync=null;});
   sync.once('error',err=>{lastResult={ok:false,finished:Date.now()};sync=null;console.error(err.message);});
 }
-const publicFiles=['index.html','base.html','product.html','base.js','app.js','product.js','styles.css','menu-worker.js','apple.png','bowl.jpg'];
+const publicFiles=['index.html','base.html','product.html','base.js','app.js','product.js','styles.css','menu-worker.js','apple.png','bowl.jpg','meal-photos.jpg','dish-photos.js','meal-batches.jpg','meal-recipes.jpg','meal-ingredients.jpg'];
 const assets=new Map(publicFiles.map(name=>['/'+name,'public/'+name]));
-for(const file of ['recipes.mjs','chef.mjs','planner.mjs']) assets.set('/'+file,file);
-for(const [route,file] of [['/','index.html'],['/base','base.html'],['/product','product.html']]) assets.set(route,'public/'+file);
+for(const file of ['recipes.mjs','chef.mjs','planner.mjs','batch.mjs']) assets.set('/'+file,file);
+for(const [route,file] of [['/','index.html'],['/planner','index.html'],['/base','base.html'],['/product','product.html']]) assets.set(route,'public/'+file);
 const mimes={html:'text/html; charset=utf-8',js:'application/javascript',mjs:'application/javascript',css:'text/css',jpg:'image/jpeg',png:'image/png'};
 const quick=await readFile(new URL('./public/quick.js',import.meta.url),'utf8');
 async function serve(req){
@@ -28,6 +28,15 @@ async function serve(req){
   const url=new URL(req.url,origin),path=url.pathname;
   if(req.method==='POST'){
     if(req.headers.origin!=='http://'+req.headers.host||!req.headers['content-type']?.startsWith('application/json')) return new Response(null,{status:403});
+    if(path==='/api/cart/lenta' || path==='/api/cart/vkus'){
+      try{
+        let input='';
+        for await(const chunk of req){input+=chunk;if(input.length>14000) return new Response(null,{status:413});}
+        const {city,items}=JSON.parse(input);
+        const createCart=path.endsWith('/vkus')?createVkusCart:createLentaCart;
+        return Response.json({url:await createCart({DB},city,items)});
+      }catch(err){return Response.json({error:err.message},{status:422});}
+    }
     if(path==='/api/local/sync'){refresh(true);return Response.json({updating:true});}
     if(path==='/api/chef'){
       if(activeChef) return Response.json({error:'Повар уже готовит рецепт.'},{status:409});

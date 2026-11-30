@@ -1,3 +1,4 @@
+import {magnitCatalog,fiveCatalog} from './official-catalogs.mjs';
 import {ingredients} from './recipes.mjs';
 
 export const shops = {
@@ -16,13 +17,14 @@ export const shops = {
   ],
 };
 for(const [city,list] of Object.entries(shops)){
-  const region=city==='moscow'?'mos':'spb';
   const area=city==='moscow'?'Москва':'Санкт-Петербург';
-  for(const [key,title,slug] of [['five','Пятёрочка','pyaterochka'],['magnit','Магнит','magnit-magazin']]){
-    list.push({key,title,area,provider:'leaflet',page:'https://'+region+'.proshoper.ru/actions/'+slug+'/'});
-  }
+  const isMoscow=city==='moscow';
+  const id=isMoscow?773797:997823;
+  list.push({key:'five',title:'Пятёрочка',area,provider:'five',page:'https://5ka.ru/catalog/'});
+  list.push({key:'magnit',title:'Магнит',area,id,storeType:isMoscow?'1':'2',address:isMoscow?'Тверская ул., 6 стр. 1':'Кушелевская дорога, 1 к. 1 стр. 1',provider:'magnit',page:'https://magnit.ru/catalog'});
 }
 export const MCP_URL='https://mcp.lenta.com/mcp';
+export const VKUS_MCP_URL='https://mcp.vkusvill.ru/mcp';
 const API_URL='https://integration.api.lenta.com/catalog/v1/items';
 const searchOverride={banana:'бананы весовые',carrot:'морковь',apple:'яблоки',potato:'картофель',tomato:'томаты',buckwheat:'гречка',beans:'фасоль красная',lentils:'чечевица',milk:'молоко',oats:'хлопья овсяные',chicken:'филе грудки',rice:'рис длиннозерный',cottage:'творог 5%',eggs:'яйцо куриное',oil:'масло подсолнечное',pasta:'спагетти'};
 const vegetables={banana:/^банан/i,carrot:/^морковь(?!.*(?:бейби|мини|митболы))/i,apple:/^яблок/i,potato:/^картофель/i,tomato:/^(?:томат|помидор)/i};
@@ -44,8 +46,8 @@ async function parseRpc(res){
   }
   return JSON.parse(body);
 }
-export async function openMcp(){
-  const res=await fetch(MCP_URL,{method:'POST',headers,signal:timeout(),body:JSON.stringify(jsonRpc('initialize',{
+export async function openMcp(endpoint=MCP_URL){
+  const res=await fetch(endpoint,{method:'POST',headers,signal:timeout(),body:JSON.stringify(jsonRpc('initialize',{
     protocolVersion:'2025-03-26', capabilities:{},clientInfo:{name:'yablochkovo',version:'2.0'}
   }))});
   const value=await parseRpc(res);
@@ -53,16 +55,17 @@ export async function openMcp(){
   const session=res.headers.get('mcp-session-id');
   const sessionHeaders={...headers,'MCP-Protocol-Version':value.result.protocolVersion};
   if(session) sessionHeaders['Mcp-Session-Id']=session;
-  const ready=await fetch(MCP_URL,{method:'POST',headers:sessionHeaders,signal:timeout(),body:JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})});
+  const ready=await fetch(endpoint,{method:'POST',headers:sessionHeaders,signal:timeout(),body:JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})});
   await ready.text();
   if(!ready.ok) throw Error('MCP initialization notification '+ready.status);
+  let nextId=1;
   return async (name,args)=>{
-    const reply=await fetch(MCP_URL,{method:'POST',headers:sessionHeaders,signal:timeout(),body:JSON.stringify(jsonRpc('tools/call',{name,arguments:args},2))});
+    const reply=await fetch(endpoint,{method:'POST',headers:sessionHeaders,signal:timeout(),body:JSON.stringify(jsonRpc('tools/call',{name,arguments:args},++nextId))});
     const value=await parseRpc(reply);
     const result=value.result;
-    if(!result || result.isError) throw Error('Ошибка инструмента '+name);
+    if(!result || result.isError) throw Error(value.error?.message??'Ошибка инструмента '+name);
     const data=result.structuredContent ?? JSON.parse(result.content.find(x=>x.type==='text')?.text ?? '{}');
-    if(data.ok===false || !data.data) throw Error('Каталог MCP недоступен');
+    if(data.ok===false || !data.data) throw Error(data.error?.message??'Сервис магазина не вернул данные.');
     return data.data;
   };
 }
@@ -78,79 +81,157 @@ function amount(text,unit){
 }
 const extraReject={
   chicken:/индей|филе\s*бед|колбас|наггет|шницел|в панир|запеч|филе тунц|рыб|в соус|маринад|на пару|сувид|салат|сосиск|шашлык|фарш|котлет|по-царски|готов|пельмен|паштет|рулет/i,
+  tomato:/сол[её]н|квашен/i,
+  beet:/отвар|соломк|готов/i,
+  broccoli:/котлет|с макарон|с куриц|с курин|пицц|ризот/i,
+  berries:/прот[её]рт|пюре|сахар/i,
   carrot:/палоч|свежевыж|сок|заморож/i,
   banana:/цука|десерт|печень|булоч|шоколад/i,
-  turkey:/собственном соку|консерв|ж\/б/i,
+  turkey:/собственном соку|консерв|ж\/б|наггет|котлет|фарш|с овощ|соус|прянос|с оливков|бедра/i,
   pasta:/каракатиц|с начинкой|с морепродукт/i,
-  bulgur:/гарнир.*(?:киноа|кунжут)|микс/i,
+  bulgur:/гарнир.*(?:киноа|кунжут)|микс|куриц|курин|филе|соус|с булгур/i,
   lentils:/микс|смесь|киноа/i,
-  potato:/полуфаб|котлет|с гриб|с мяс|сварен|варен|с подлив/i,
+  potato:/батат|полуфаб|котлет|с гриб|с мяс|сварен|варен|с подлив/i,
   bread:/хлебц/i,
   beans:/бондюэль|bonduelle|green ray|грин рэй|с овощ|чили|паштет|закуска|лаваш|лапша|салат|борщ|натуральная|сахаром/i,
-  cod:/наггет|котлет|готов|салат|фарш/i,
+  cod:/наггет|котлет|готов|салат|фарш|с овощ|с прян|маринад/i,
   yogurt:/ягод|мюсли|киви|чернослив|малин|смородин|облепих|сахаром|финик|черешн|гранол/i,
   oil:/нерафинир/i,
   rice:/хлебц|чипс|соус|пудинг|каша|мука/i,
-  buckwheat:/шарики|шоколад|каша|хлебц|мука|со свинин|с куриц|с говядин/i,
+  buckwheat:/шарики|шоколад|каша|хлебц|мука|^суп|ассорти|со свинин|с куриц|с говядин/i,
   oats:/печен|печён|батончик|напиток|ассорти|с фрукт|с ягод/i,
 };
-export function matchesIngredient(name,k){
+export function matchesIngredient(name,k,category){
   if(!Object.hasOwn(ingredients,k) || typeof name!=='string') return false;
   const spec=ingredients[k];
   if(!name || !spec || !(vegetables[k]??spec.match).test(name) || spec.reject?.test(name) || extraReject[k]?.test(name)) return false;
+  if(k==='milk' && !/^молоко(?:\s|$)/i.test(name)) return false;
+  if(k==='oil' && !/^(?:масло.{0,85}подсолнеч|подсолнеч[а-яё]+\s+масло)/i.test(name)) return false;
+  if(k==='cannedcorn' && !/^кукуруз/i.test(name)) return false;
+  if(k==='beans' && /консерв|овощи и грибы|готовая еда/i.test(category??'')) return false;
+  if(k==='beans' && /(?:36[05]|400)\s*(?:&nbsp;)?г(?:\s|$)/i.test(name) && !/сух|круп|бобов/i.test(category??'') &&
+    !/сух|продовольствен|крупа/i.test(name)) return false;
   if(k==='chicken' && !/курин|куриц|цыпл|бройлер/i.test(name)) return false;
   return k!=='yogurt' || /натуральн|греческ|без сахара/i.test(name);
 }
-function normalize(p,shop,k,source){
-  const spec=ingredients[k], name=p.name?.trim();
-  if(!matchesIngredient(name,k)) return null;
+function catalogPrice(p,isWeight=p.weighted===true || p.isWeight===true){
   const prices=p.prices;
-  const price=prices ? (prices.isLoyaltyCardPrice ? prices.priceRegular : prices.price)
-    : Math.round(Number(p.priceType==='loyalty' || p.priceType==='card' ? p.priceRegular : p.price)*100);
-  if(!Number.isInteger(price) || price<=0) return null;
+  const regular=prices?.isLoyaltyCardPrice===true;
+  // Lenta exposes cost per kg and price for the default quantity, both in kopecks.
+  if(prices) return isWeight?(regular?prices.costRegular:prices.cost):(regular?prices.priceRegular:prices.price);
+  return Math.round(Number(p.priceType==='loyalty' || p.priceType==='card'?p.priceRegular:p.price)*100);
+}
+export function normalize(p,shop,k,source){
+  const spec=ingredients[k], name=p.name?.trim();
+  if(!matchesIngredient(name,k,p.category)) return null;
   const stock=null;
   const unit=spec.unit??'г';
   const pack=p.package??p.weight?.package;
-  const isWeight=unit==='г' && (p.weighted===true || (!pack && !shop.provider && /весов|на развес/i.test(name)));
+  const isWeight=unit==='г' && (p.weighted===true || p.isWeight===true);
+  const price=catalogPrice(p,isWeight);
+  if(!Number.isSafeInteger(price) || price<=0) return null;
+  if(!shop.provider && !isWeight && /весов|на развес/i.test(name) && !pack && !amount(name,unit)) return null;
   let size=isWeight?1000:amount(pack,unit)||amount(name,unit);
   if(unit==='шт' && !size) size=/\b(?:C|С)[012]\b/i.test(name)?amount(name,'шт'):0;
   const [min,max]=bounds[k]??[80,6000];
   if(size<min || size>max || !Number.isSafeInteger(Number(p.id))) return null;
   const url=p.url ?? (p.slug ? 'https://lenta.com/product/'+encodeURIComponent(p.slug)+'-'+p.id+'/' : null);
+  const orderStep=p.orderStep??(!shop.provider?p.weight?.net:null);
   return {id:Number(p.id), name, price, stock, size, unit, isWeight, url, shop:shop.key, source,
+    ...(p.priceCondition?{priceCondition:p.priceCondition}:{}),
+    ...(shop.provider?{}:{storeId:shop.id}),
+    ...(isWeight && Number.isSafeInteger(orderStep) && orderStep>0?{orderStep}:{}),
+    ...(isWeight && Number.isSafeInteger(p.minOrderWeight) && p.minOrderWeight>0?{minOrderWeight:p.minOrderWeight}:{}),
     brand:typeof p.brand==='string'?p.brand:null, image:p.image??p.images?.[0]?.pathPreview??null};
 }
-async function apiSearch(shop,query){
-  const qs=new URLSearchParams({retailBrand:'lo',stores:String(shop.id),channel:'lo',query,limit:'24'});
+async function lentaPage(shop,params){
+  const qs=new URLSearchParams({retailBrand:'lo',stores:String(shop.id),channel:'lo',limit:'150',...params});
   const res=await fetch(API_URL+'?'+qs,{signal:timeout()});
   if(!res.ok) throw Error('Лента API '+res.status);
-  return (await res.json()).items??[];
+  const page=await res.json();
+  if(!Array.isArray(page.items)) throw Error('Лента: отсутствует список товаров');
+  return page;
+}
+async function apiSearch(shop,query){
+  const page=await lentaPage(shop,{query,limit:'24'});
+  return page.items.filter(item=>item.storeId===shop.id && item.count>0);
+}
+const lentaFoodRoots=/^(?:Готовая еда|Овощи, фрукты|Рыба, икра|Мясо и птица|Молочные продукты|Колбаса|Сыры|Заморозка|Макароны, крупы|Хлеб и выпечка|Кофе, чай|Масло, майонез|Напитки|Сладости|Консервация|Снеки|Здоровое питание|Детское питание)/i;
+async function lentaCatalog(shop,mcp){
+  const {items:roots,storeId}=await mcp('storefront_categories',{storeId:shop.id,channel:'lo'});
+  if(storeId!==shop.id || !Array.isArray(roots)) throw Error('Лента: не подтверждена витрина магазина');
+  const categoryNames=new Map();
+  function addCategory(node){
+    if(categoryNames.has(node.id)) return;
+    categoryNames.set(node.id,node.name);
+    for(const child of node.children??[]) addCategory(child);
+  }
+  for(const root of roots.filter(node=>lentaFoodRoots.test(node.name))) addCategory(root);
+  const categories=[...categoryNames];
+  const items=new Map();
+  let next=0,failures=0;
+  async function lane(){
+    while(next<categories.length){
+      const [categoryId,category]=categories[next++];
+      try{
+        let offset=0;
+        for(;;){
+          let page;
+          try{page=await lentaPage(shop,{categoryId,offset});}
+          catch{page=await lentaPage(shop,{categoryId,offset});}
+          for(const p of page.items){
+            if(p.storeId!==shop.id || p.count<=0 || !p.slug || p.isAdult) continue;
+            items.set(p.id,{...p,category,url:'https://lenta.com/product/'+encodeURIComponent(p.slug)+'-'+p.id+'/'});
+          }
+          offset+=page.items.length;
+          if(!page.items.length || offset>=page.total) break;
+        }
+      }catch{failures++;}
+    }
+  }
+  await Promise.all(Array.from({length:5},lane));
+  if(items.size<100) throw Error('Лента: не удалось загрузить каталог выбранного магазина');
+  return {...officialSnapshot(shop,{items:[...items.values()],failures}),pricingVersion:2,catalogScope:'food'};
 }
 async function mcpSearch(mcp,shop,query){
   return (await mcp('storefront_products_search',{storeId:shop.id,query,page:1,channel:'lo'})).items??[];
 }
 const fixBase='https://api.fix-price.com/buyer/v1';
-const fixKeys=['oats','milk','rice','buckwheat','pasta','oil','lentils','beans','bulgur','couscous','tuna','cannedcorn'];
-async function fixSearchClient(shop){
-  const fixHeaders={'Origin':'https://fix-price.com','Referer':'https://fix-price.com/','x-language':'ru','x-city':String(shop.id)};
-  const res=await fetch(fixBase+'/currency/current',{signal:timeout(),headers:fixHeaders});
-  const key=res.headers.get('x-key');
-  await res.text();
-  if(!res.ok || !key) throw Error('Fix Price: каталог недоступен');
-  return async query=>{
-    const result=await fetch(fixBase+'/product/search?autocomplete=0&page=1&limit=20&sort=sold',{
-      method:'POST',signal:timeout(),headers:{...fixHeaders,'x-key':key,'Content-Type':'application/json'},
-      body:JSON.stringify({searchText:query})
+async function fixCatalog(shop){
+  const headers={'Origin':'https://fix-price.com','Referer':'https://fix-price.com/','x-language':'ru','x-city':String(shop.id)};
+  const auth=await fetch(fixBase+'/currency/current',{signal:timeout(),headers});
+  const key=auth.headers.get('x-key');
+  await auth.text();
+  if(!auth.ok || !key || auth.headers.get('x-city')!==String(shop.id)) throw Error('Fix Price: город не подтверждён');
+  const category='produkty-i-napitki',limit=28;
+  const body=JSON.stringify({category,brand:[],badge:[],price:[],isDividedPrice:false});
+  const readPage=async page=>{
+    const res=await fetch(fixBase+'/product/in/'+category+'?'+new URLSearchParams({page,limit,sort:'sold'}),{
+      method:'POST',signal:timeout(),headers:{...headers,'x-key':key,'Content-Type':'application/json'},body
     });
-    if(!result.ok) throw Error('Fix Price API '+result.status);
-    const items=(await result.json()).products??[];
-    return items.filter(p=>p.active && !p.adult && /^(produkty-i-napitki|spets-tsena-po-karte)\//.test(p.url??'')).map(p=>({
-      id:p.id,name:p.title,price:Number(p.price),stock:p.inStock,
-      url:'https://fix-price.com/catalog/'+p.url,image:p.image?.src,brand:p.brand?.title ?? p.brand?.name
-    }));
+    if(!res.ok || res.headers.get('x-city')!==String(shop.id)) throw Error('Fix Price: каталог '+res.status);
+    const products=await res.json(),total=Number(res.headers.get('x-count'));
+    if(!Array.isArray(products) || !Number.isSafeInteger(total) || total<1) throw Error('Fix Price: неизвестный формат каталога');
+    return {products,total};
   };
+  const {products,total}=await readPage(1);
+  if(!products.length) throw Error('Fix Price: пустой каталог');
+  const items=[...products];
+  let failures=0,next=2;
+  const pages=Math.ceil(total/products.length);
+  async function lane(){
+    while(next<=pages){
+      const page=next++;
+      try{items.push(...(await readPage(page)).products);}
+      catch{failures++;}
+    }
+  }
+  await Promise.all([lane(),lane(),lane()]);
+  return {failures,items:items.filter(p=>p.active && !p.forbidden && Number(p.inStock)>0).map(p=>({
+    id:p.id,name:p.title,price:p.price,category:p.category?.title,
+    url:'https://fix-price.com/catalog/'+p.url,image:p.images?.[0]?.src,brand:p.brand?.title
+  }))};
 }
-const fixQueries={buckwheat:'гречка',rice:'рис',oats:'овсяные хлопья',pasta:'макароны',oil:'масло подсолнечное',cannedcorn:'кукуруза сладкая',beans:'фасоль',tuna:'тунец'};
 const retailTerms={buckwheat:'гречка',rice:'рис',oats:'хлопья овсяные',pasta:'спагетти',milk:'молоко',lentils:'чечевица',couscous:'кускус',bulgur:'булгур',cottage:'творог',eggs:'яйцо куриное',oil:'масло подсолнечное',chicken:'филе куриное',apple:'яблоки',banana:'бананы',carrot:'морковь',potato:'картофель',cucumber:'огурцы',tomato:'томаты',pepper:'перец сладкий',onion:'лук репчатый',turkey:'филе индейки',bread:'хлеб ржаной',yogurt:'йогурт натуральный',broccoli:'брокколи',cannedcorn:'кукуруза консервированная'};
 function retailText(value){
   return (value??'').replaceAll('&amp;','&').replaceAll('&nbsp;',' ').replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&thinsp;',' ').trim();
@@ -187,107 +268,123 @@ function vkusProducts(page){
 }
 async function retailCatalog(shop){
   const isMetro=shop.provider==='metro';
-  const entries=Object.entries(retailTerms), byIngredient={};
+  const entries=Object.entries(ingredients).map(([key,spec])=>[key,retailTerms[key]??spec.query]);
+  const items=new Map();
   let next=0, failures=0;
   async function lane(){
     while(next<entries.length){
       const [key,query]=entries[next++];
       const url=isMetro?'https://online.metro-cc.ru/search?storeId='+shop.id+'&q='+encodeURIComponent(query):'https://vkusvill.ru/search/?type=products&q='+encodeURIComponent(query);
       try{
-        const res=await fetch(url,{headers:isMetro?{Cookie:'metroStoreId='+shop.id}:{},signal:AbortSignal.timeout(18000)});
-        if(!res.ok) throw Error(String(res.status));
-        const page=await res.text();
-        const products=isMetro?metroProducts(page,shop):vkusProducts(page);
-        byIngredient[key]=products.map(p=>normalize(p,shop,key,'store-catalog')).filter(Boolean).sort((a,b)=>a.price/a.size-b.price/b.size);
+        const pages=new Set([url]);
+        for(const link of pages){
+          const res=await fetch(link,{headers:isMetro?{Cookie:'metroStoreId='+shop.id}:{},signal:AbortSignal.timeout(16000)});
+          if(!res.ok) throw Error(String(res.status));
+          const page=await res.text();
+          const products=isMetro?metroProducts(page,shop):vkusProducts(page);
+          for(const p of products) if(!items.has(p.id) || matchesIngredient(p.name,key)) items.set(p.id,{...p,category:ingredients[key].name});
+          if(isMetro) for(const match of page.matchAll(/href="([^"]*?[?&](?:amp;)?page=\d+[^"]*)"/g)){
+            const more=new URL(retailText(match[1]),url);
+            if(more.origin==='https://online.metro-cc.ru' && more.pathname==='/search' &&
+              more.searchParams.get('q')===query && more.searchParams.get('storeId')===String(shop.id)) pages.add(more.href);
+          }
+        }
       }catch{failures++;}
     }
   }
-  await Promise.all([lane(),lane(),lane(),lane()]);
-  const coverage=Object.values(byIngredient).filter(a=>a.length).length;
-  if(coverage<2) throw Error('Не удалось подтвердить цены магазина');
-  return {shop,byIngredient,coverage,failures,checkedAt:Date.now()};
+  await Promise.all([lane(),lane()]);
+  return {...officialSnapshot(shop,{items:[...items.values()],failures}),catalogScope:'search'};
 }
-
-const leafletFoods=new Set(['frukty-ovoshi-zelen','moloko-syr-yajca','myaso-ryba-kolbasy','zamorozhennye-produkty','konservaciya','makarony-krupy-muka','masla-sousy-specii','sladosti-vypechka-hleb','chaj-kofe-kakao','voda-soki-napitki','orehi-sneki']);
-function leafletPeriod(page){
-  const dates=page.match(/<h2 class="catalog_dates[^"]*">\s*с (\d+)\s*(?:([а-я]+)\s+)?по (\d+) ([а-я]+) (\d{4})/i);
-  if(!dates) throw Error('Не указан период каталога');
-  const months='января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split(' ');
-  const end=months.indexOf(dates[4]), start=months.indexOf(dates[2]??dates[4]);
-  if(start<0 || end<0) throw Error('Неизвестный период');
-  const from=Date.UTC(+dates[5]-(start>end?1:0),start,+dates[1],-3);
-  const until=Date.UTC(+dates[5],end,+dates[3]+1,-3);
-  if(Date.now()<from || Date.now()>=until) throw Error('Нет действующего каталога');
-  return until;
-}
-export function parseLeaflet(page,shop){
-  const title=page.match(/<title[^>]*>([^<]*)</i)?.[1]??'';
-  if(!title.endsWith(shop.area) || !title.includes(shop.key==='magnit'?'Магнит':'Пятерочка')) throw Error('Каталог другого города или сети');
-  const validUntil=leafletPeriod(page), offers=[], byIngredient={};
-  for(const section of page.matchAll(/<section[^>]+id="([^"]+)" data-section[^>]*>([\s\S]*?)<\/section>/g)){
-    if(!leafletFoods.has(section[1])) continue;
-    const category=retailText(section[2].match(/<span class="font-bold[^"]*">([^<]+)/)?.[1]);
-    for(const article of section[2].matchAll(/<article\s+id="id_product_(\d+)"[^>]*>([\s\S]*?)<\/article>/g)){
-      const body=article[2],id=Number(article[1]);
-      const name=retailText(body.match(/<div class="product__name">\s*([^<]+)/)?.[1]).replace(/\s+/g,' ');
-      const cost=body.match(/product__price-new">\s*([\d\s]+)<span class="text-50% align-super">(\d{2})</);
-      if(!name || !cost) continue;
-      const price=Number(cost[1].replace(/\s/g,''))*100+Number(cost[2]);
-      if(!Number.isSafeInteger(price)||price<=0) continue;
-      const url=shop.page+'#id_product_'+id;
-      const image=body.match(/<img class="product__image" src="(https:\/\/media\.proshoper\.ru\/[^"]+)"/)?.[1]??null;
-      const item={id,name,price,category,url,image,shop:shop.key,source:'leaflet',validUntil};
-      offers.push(item);
-      const packName=name.replace(/\s*\([^)]*₽[^)]*\)/g,'');
-      for(const key of Object.keys(ingredients)){
-        if(!matchesIngredient(packName,key)) continue;
-        if(['beans','lentils'].includes(key) && section[1]!=='makarony-krupy-muka') continue;
-        const matched=normalize({id,name:packName,url,image,price:price/100,weighted:/на развес|весовой|за\s*1\s*кг/i.test(packName)},shop,key,'leaflet');
-        if(matched){(byIngredient[key]??=[]).push({...matched,name,validUntil});break;}
-      }
+async function vkusMcpCatalog(shop){
+  const client=await openMcp(VKUS_MCP_URL);
+  const queries=[...new Set(Object.entries(ingredients).map(([key,spec])=>retailTerms[key]??spec.query))];
+  const items=new Map(),queue=queries.map(q=>({q,page:1,category:0}));
+  let next=0,failures=0;
+  async function lane(){
+    while(next<queue.length){
+      const entry=queue[next++];
+      const {q,page,category}=entry;
+      try{
+        const result=await client('vkusvill_products_search',{
+          q,page,limit:10,vvonly:0,mode:'custom',fields:['id','name','price','unit','weight','url','images','category'],
+          ...(category?{category_id:category}:{}),
+        });
+        if(!Array.isArray(result.items)) throw Error('ВкусВилл: неизвестный формат выдачи');
+        for(const p of result.items){
+          if(p.price?.currency!=='RUB' || !(p.price.current>0) || !['шт','кг'].includes(p.unit)) continue;
+          const pack=Number.isFinite(p.weight?.value)?p.weight.value+' '+p.weight.unit:undefined;
+          items.set(p.id,{id:p.id,name:retailText(p.name),price:p.price.current,weighted:p.unit==='кг',
+            package:pack,category:p.category?.name,image:p.images?.[0]?.small,url:p.url});
+        }
+        const facet=result.facets?.categories?.[0]?.category_id;
+        if(page===1 && facet && result.facets.categories.length===1 && !category){
+          queue.push({q,page:1,category:facet});
+        }else if(result.meta?.has_more && result.items.length){
+          queue.push({q,page:page+1,category});
+        }
+      }catch{failures++;}
     }
   }
-  if(offers.length<5) throw Error('Нет подтверждённых цен');
-  return {shop,offers,byIngredient,coverage:Object.keys(byIngredient).length,failures:0,checkedAt:Date.now(),validUntil};
+  await Promise.all([lane(),lane()]);
+  return {...officialSnapshot(shop,{items:[...items.values()],failures}),catalogScope:'search',referenceRegion:true};
 }
-async function leafletCatalog(shop){
-  const response=await fetch(shop.page,{signal:AbortSignal.timeout(20000)});
-  if(!response.ok) throw Error('Источник каталога: '+response.status);
-  return parseLeaflet(await response.text(),shop);
+
+function officialSnapshot(shop,{items,failures=0}){
+  const byIngredient={}, offers=new Map();
+  for(const p of items){
+    const id=Number(p.id);
+    const price=catalogPrice(p);
+    if(!Number.isSafeInteger(id) || id<1 || !Number.isSafeInteger(price) || price<1 || !p.name || !/^https:\/\//.test(p.url??'')) continue;
+    if(offers.has(id)) continue;
+    const image=p.image??p.images?.[0]?.pathPreview;
+    const product={id,name:p.name,price,category:p.category??'Продукты',url:p.url,
+      image:typeof image==='string' && image.startsWith('https://')?image:null,
+      ...(p.validUntil?{validUntil:p.validUntil}:{}),...(p.priceCondition?{priceCondition:p.priceCondition}:{}),
+      ...(shop.provider?{}:{storeId:shop.id}),shop:shop.key,source:'official',isWeight:p.weighted===true||p.isWeight===true};
+    offers.set(id,product);
+    for(const key of Object.keys(ingredients)){
+      const item=normalize({...p,image:product.image},shop,key,'official');
+      if(item){(byIngredient[key]??=[]).push({...item,category:p.category,validUntil:p.validUntil});break;}
+    }
+  }
+  if(!offers.size) throw Error('Нет подтверждённых цен официального каталога');
+  return {shop,byIngredient,offers:[...offers.values()],coverage:Object.keys(byIngredient).length,failures,checkedAt:Date.now()};
 }
 
 export async function lookupShop(shop,mcp){
-  if(shop.provider==='leaflet') return leafletCatalog(shop);
-  if(['metro','vkus'].includes(shop.provider)) return retailCatalog(shop);
-  const isFix=shop.provider==='fix';
-  const fix=isFix?await fixSearchClient(shop):null;
-  const keys=isFix?fixKeys:Object.keys(ingredients);
+  if(shop.provider==='fix') return officialSnapshot(shop,await fixCatalog(shop));
+  if(shop.provider==='magnit') return officialSnapshot(shop,await magnitCatalog(shop));
+  if(shop.provider==='five') return officialSnapshot(shop,await fiveCatalog(shop));
+  if(shop.provider==='metro') return retailCatalog(shop);
+  if(shop.provider==='vkus'){
+    try{return await vkusMcpCatalog(shop);}catch{return retailCatalog(shop);}
+  }
+  if(mcp){
+    try{return await lentaCatalog(shop,mcp);}catch(error){console.error(shop.key,error.message);}
+  }
   let next=0, failures=0;
-  const byIngredient={};
+  const keys=Object.keys(ingredients),byIngredient={};
   async function lane(){
     for(let k; (k=keys[next++]);){
       const query=searchOverride[k]??ingredients[k].query;
       try {
         let products=[];
-        if(fix) products=(await fix(fixQueries[k]??query)).map(p=>normalize(p,shop,k,'fix-api')).filter(Boolean);
-        else if(mcp){
-          try {products=(await mcpSearch(mcp,shop,query)).map(p=>normalize(p,shop,k,'mcp')).filter(Boolean);} catch {}
-        }
-        if(!fix && products.length<2 && (!mcp || !products.length)){
-          try{
-            const api=(await apiSearch(shop,query)).map(p=>normalize(p,shop,k,'api')).filter(Boolean);
-            const ids=new Set(products.map(p=>p.id));
-            products.push(...api.filter(p=>!ids.has(p.id)));
-          }catch(e){if(!products.length) throw e;}
+        try{
+          products=(await apiSearch(shop,query)).map(p=>normalize(p,shop,k,'api')).filter(Boolean);
+        }catch(error){
+          if(!mcp) throw error;
+          const items=await mcpSearch(mcp,shop,query);
+          products=items.filter(p=>p.isWeight===false || p.weighted===false || !/весов|на развес/i.test(p.name))
+            .map(p=>normalize(p,shop,k,'mcp')).filter(p=>p && !p.isWeight);
         }
         byIngredient[k]=products.sort((a,b)=>a.price/a.size-b.price/b.size);
       }catch{failures++;}
     }
   }
-  await Promise.all(Array.from({length:3},lane));
+  await Promise.all([lane(),lane(),lane()]);
   const coverage=Object.values(byIngredient).filter(items=>items.length).length;
-  if(coverage<(isFix?2:7)) throw Error('В каталоге мало товаров');
-  return {shop,byIngredient,coverage,failures,checkedAt:Date.now()};
+  if(coverage<7) throw Error('В каталоге мало товаров');
+  return {shop,byIngredient,coverage,failures,checkedAt:Date.now(),pricingVersion:2};
 }
 
 export async function lookupProduct(shop,id,mcp){
