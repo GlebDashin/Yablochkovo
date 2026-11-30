@@ -1,4 +1,4 @@
-import {ingredients} from '/recipes.mjs';
+import {productNutrition} from '/recipes.mjs';
 const $=id=>document.getElementById(id);
 const digits=n=>n.toLocaleString('ru-RU');
 const money=n=>(n/100).toLocaleString('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:n%100?2:0});
@@ -33,20 +33,21 @@ function update(reset=true){
   if(reset) shown=36;
   const query=simplify($('search').value.trim());
   const list=items.filter(p=>(!$('chain').value || p.shop===$('chain').value) && (!$('category').value || p.category===$('category').value) && simplify(p.name+' '+p.category).includes(query));
-  $('base-count').textContent='Найдено '+digits(list.length)+' из '+digits(items.length);
-  $('products').innerHTML=list.slice(0,shown).map(p=>`<button class="base-item" data-id="${p.id}" data-shop="${text(p.shop)}">
+  const reference=$('chain').value==='five' && merchants.get('five')?.scope==='reference';
+  $('base-count').textContent='Найдено '+digits(list.length)+' из '+digits(items.length)+(reference?' · Справочные цены без адреса доставки':'');
+  $('products').innerHTML=list.slice(0,shown).map(p=>`<button class="base-item" data-id="${p.id}" data-shop="${text(p.shop)}" data-store="${p.storeId??''}">
     ${p.image?.startsWith('https://')?'<img loading="lazy" src="'+text(p.image)+'" alt="">':'<span class="base-noimage"></span>'}
-    <span class="base-info"><small>${text(merchants.get(p.shop).title)}${p.source==='leaflet'?' · акция':''}</small><span>${text(p.name)}</span>
-    <b>${money(p.price)}${p.isWeight?' / кг':''}</b><small>Проверено ${when.format(p.checkedAt)} мск</small></span></button>`).join('');
+    <span class="base-info"><small>${text(merchants.get(p.shop).title)}${p.priceCondition?' · '+text(p.priceCondition):''}</small><span>${text(p.name)}</span>
+    <b>${money(p.price)}${p.isWeight?' / кг':''}</b><small>${p.referenceOn?'Снимок '+p.referenceOn.split('-').reverse().join('.'):'Проверено '+when.format(p.checkedAt)+' мск'}${p.storeAddress?' · '+text(p.storeAddress):''}</small></span></button>`).join('');
   if(!list.length) $('products').textContent=items.length?'По этим условиям товаров нет.':'Для этого города пока нет актуальных цен.';
   $('more').hidden=list.length<=shown;
 }
 $('products').addEventListener('click',e=>{
   const b=e.target.closest('button[data-id]');if(!b)return;
-  const p=items.find(p=>p.shop===b.dataset.shop && p.id===Number(b.dataset.id));
-  const spec=ingredients[p.ingredient];
+  const p=items.find(p=>p.shop===b.dataset.shop && p.id===Number(b.dataset.id) && (p.storeId??0)===(Number(b.dataset.store)||0));
+  const facts=productNutrition(p);
   quickTrigger=b;
-  quickBody(p,merchants.get(p.shop),p.nutrition??spec?.nutrition,p.nutrition?(p.nutritionBasis??'Данные магазина на 100 г'):'Справочная оценка на '+(p.unit==='шт'?'1 шт.':'100 '+p.unit),p.checkedAt);
+  quickBody(p,merchants.get(p.shop),facts?.values,facts?.basis,p.checkedAt);
   productDialog.showModal();
 });
 $('more').onclick=()=>{shown+=36;update(false);};

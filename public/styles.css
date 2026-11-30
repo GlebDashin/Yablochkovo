@@ -82,9 +82,6 @@ h1,h2,h3,h4,p{margin:0}
 .meals{padding:1px 18px 7px}
 .meal{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
 .meal:last-child{border-bottom:0}
-.meal-icon{display:grid;place-items:center;background:#f3e8d1;color:#76531f;font-size:1.04rem;width:32px;height:32px;font-weight:700}
-.meal:nth-child(2) .meal-icon{background:#edebda;color:#473c24}
-.meal:nth-child(3) .meal-icon{background:#f5e5df;color:var(--deep-red)}
 .meal small{display:block;color:var(--quiet);font-size:.75rem}
 .meal strong{font-weight:700;font-size:.94rem;display:block;margin:2px 0}
 .meal .kcal{font-weight:700;font-size:.78rem;text-align:right;line-height:1.5}
@@ -191,3 +188,71 @@ h1,h2,h3,h4,p{margin:0}
 .chef-panel #wish-field{width:100%}.chef-panel textarea{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;resize:vertical;background:var(--paper)}
 .chef-panel h3{font:400 1.35rem/1.2 "PT Serif",Georgia,serif}.chef-panel p{margin:4px 0}.chef-panel label{margin:0}.chef-panel small{width:100%}.chef-panel button{color:var(--deep-red)}.kcal .swap{display:block;margin-left:auto}
 .cards{grid-template-columns:repeat(3,minmax(0,1fr))}.plan-card:nth-child(n+4){border-top:1px solid var(--line)}.plan-card[aria-pressed=true]{background:var(--accent)}
+
+[hidden]{display:none!important}
+.workspace{margin-top:30px}
+.hero{min-height:min(580px,70vh)}
+.hero-image img{object-position:center}
+.meal{grid-template-columns:108px minmax(0,1fr) auto;gap:15px}
+.dish-ingredients{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0}
+.ingredient,.shop-actions button,#ingredient-options button{border:1px solid var(--line);border-radius:6px;background:white;color:var(--deep-red);padding:5px 8px}
+.ingredient:hover,.shop-actions button:hover,#ingredient-options button:hover{border-color:var(--red)}
+.meal .kcal b{font-size:1.08rem;color:var(--deep-red)}
+#ingredient-editor{width:min(480px,calc(100% - 32px));border:1px solid var(--line);border-radius:12px;padding:22px;color:inherit;max-height:80vh}
+#ingredient-editor::backdrop{background:#35211888}
+#ingredient-editor form{text-align:right}
+#ingredient-options{display:grid;gap:8px;margin-top:14px}
+#ingredient-options button{text-align:left;min-height:38px}
+.shop-actions{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:10px 0;color:var(--deep-red);font-size:.88rem}
+.shop-actions a{text-decoration:underline}
+.basket-caption,.store-comparison p{color:var(--quiet);font-size:.88rem;padding:0 14px}
+.compare-title{padding:10px 14px 0}
+.store-comparison{border-top:1px solid var(--line);padding:8px 14px}
+.store-comparison summary{padding:7px 0;cursor:pointer}
+.store-comparison summary span:last-child{float:right;margin-left:10px}
+.collectible{position:fixed;z-index:8;display:grid;place-items:center;width:28px;height:32px;border:0;padding:3px;background:transparent;cursor:pointer}
+.collectible img{width:100%;height:auto}
+.apple-basket{position:fixed;z-index:7;right:14px;bottom:14px;width:56px;height:44px;display:grid;place-items:end center;pointer-events:none}
+.basket-shape{position:absolute;bottom:0;width:100%;height:29px;border:2px solid #9b591e;border-radius:4px 4px 13px 13px;background:repeating-linear-gradient(95deg,#b67536 0 4px,#e7b470 4px 8px)}
+#apple-fill{position:absolute;width:42px;bottom:20px;display:flex;flex-wrap:wrap;justify-content:center;align-items:end}
+#apple-fill img{width:13px;margin-top:-5px}
+#apple-count{z-index:1;color:#2e180d;font-size:.86rem;padding-bottom:5px}
+@media(max-width:740px){.hero{min-height:min(500px,70vh)}.meal{grid-template-columns:72px minmax(0,1fr) auto;gap:9px}.meal .kcal{min-width:65px}.basket-caption{padding-inline:10px}}
+@media(max-width:420px){.meal{grid-template-columns:52px minmax(0,1fr)}.meal .kcal{grid-column:2;text-align:left}.kcal .swap{display:inline-block;margin-left:0}.meal .kcal span{max-width:none}.apple-basket{right:7px;bottom:7px}}
+
+.batch-setting label{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600}
+.batch-setting small{display:block;color:var(--quiet);margin-top:5px}
+.batch-plan{padding:18px;display:grid;gap:12px}
+.batch-plan h3,.batch-card h4{font:400 1.45rem/1.2 "PT Serif",Georgia,serif}
+.batch-plan>p,.batch-card header p,.batch-ingredients p{color:var(--quiet);font-size:.9rem}
+.batch-safety,.batch-card{border:1px solid var(--line);border-radius:8px;padding:14px;background:#fff}
+.batch-safety{background:var(--cream)}
+.batch-safety p,.batch-card .cook p{margin:8px 0}
+.batch-safety a{color:var(--deep-red);text-decoration:underline}
+.batch-card{display:grid;gap:13px}
+.batch-ingredients{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+.batch-ingredients h5{margin-bottom:6px;font-size:.9rem}
+.batch-card ul{padding:0;list-style:none}
+.batch-card li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}
+.batch-card li strong{white-space:nowrap}
+.batch-card summary{cursor:pointer}
+.batch-weigh{display:grid;gap:5px;grid-template-columns:minmax(0,1fr) minmax(80px,110px);align-items:center}
+.batch-weigh input{width:100%;padding:6px;border:1px solid var(--line);border-radius:6px}
+.batch-weigh output{grid-column:1/-1;color:var(--quiet);font-size:.88rem}
+.batch-containers li{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(110px,auto);align-items:start;font-size:.88rem}
+@media(max-width:480px){
+  .batch-plan{padding:10px}.batch-card,.batch-safety{padding:10px}
+  .batch-containers li{grid-template-columns:minmax(0,1fr) auto}
+  .batch-containers li span:last-child{grid-column:1/-1;color:var(--quiet)}
+  .view-tabs{flex-wrap:wrap;row-gap:6px}
+}
+
+.cart-handoff{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cart-handoff:empty{display:none}
+.cart-handoff a{font-weight:700}
+
+.dish-visual{display:block;width:100%;height:auto;aspect-ratio:1;border-radius:8px;background-color:#e9dfcf}
+.dish-atlas{background-repeat:no-repeat;background-size:400% 400%}
+.dish-atlas-batch{background-image:url('/meal-batches.jpg')}
+.dish-atlas-recipe{background-image:url('/meal-recipes.jpg')}
+.batch-card header{display:grid;grid-template-columns:68px minmax(0,1fr);gap:12px;align-items:center}

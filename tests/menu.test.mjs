@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ingredients,recipes} from '../recipes.mjs';
-import {cookbook,allowedMeal,buildPlans,replaceMeal,quoteMeals} from '../planner.mjs';
+import {ingredients,recipes,ingredientNutrition,nutritionTotals,productNutrition} from '../recipes.mjs';
+import {cookbook,allowedMeal,buildPlans,replaceMeal,quoteMeals,ingredientEdits,mealCost,basketForStore,portion,mealNutrition} from '../planner.mjs';
 import {validateIdea,invent} from '../ollama.mjs';
+import {batchRecipes,batchSchedule,splitCookedWeight} from '../batch.mjs';
 import initial from '../initial.mjs';
 const settings={catalog:initial.moscow,selected:initial.moscow.map(s=>s.shop.key),excluded:[],calories:2250,days:3,people:2,budget:3500,seed:42,liked:['carrot'],disliked:['mushroom'],maxMinutes:40};
 test('Режимы, покупки и ограничения',()=>{
@@ -45,4 +46,65 @@ test('Контракт с локальным Ollama: список моделей
     return Response.json({message:{content:JSON.stringify({name:'Овсяная чаша',minutes:15,steps:['Отварите хлопья в воде.','Добавьте измельчённый банан.'],products:[{key:'oats',quantity:65},{key:'banana',quantity:110}]})}});
   });
   assert.equal((await invent({slot:'breakfast',keys:['oats','banana'],maxMinutes:20})).items.oats,65);
+});
+
+test('Три, четыре и пять приёмов: правка ингредиента и пересчёт корзины',()=>{
+  for(const count of [3,4,5]){
+    const opts={...settings,mealsPerDay:count,mode:'budget'};
+    const {plans}=buildPlans(opts);
+    const plan=plans.budget;
+    assert.equal(plan.meals.length,count*opts.days);
+    assert.equal(plan.meals.filter(m=>m.slot==='snack').length,(count-3)*opts.days);
+    assert(plan.meals.every(m=>mealCost(m,plan,opts.people)>0));
+    const [key]=Object.keys(plan.meals[0].items);
+    const revised=ingredientEdits(plan,0,key,opts).get('');
+    assert(revised);
+    assert(!Object.hasOwn(revised.meals[0].items,key));
+    assert.deepEqual(revised.meals.slice(1),plan.meals.slice(1));
+    const empty=basketForStore(revised,{byIngredient:{}});
+    assert.deepEqual(empty.missing,revised.items.map(p=>p.ingredient));
+  }
+});
+
+test('Справочные КБЖУ всех рецептов считаются из сырой съедобной части и сухих круп',()=>{
+  assert.equal(ingredientNutrition('oats',100)[0],379);
+  assert.equal(ingredientNutrition('oats',60)[0],227.4);
+  assert.equal(ingredientNutrition('eggs',2)[0],143);
+  assert.equal(productNutrition({ingredient:'oats',nutrition:[300,8,5,40]}).values[0],379);
+  for(const recipe of [...cookbook,...batchRecipes]){
+    const meal=portion(recipe,null,3);
+    assert(meal.items.oats===undefined || meal.items.oats<=90);
+    const expected=Object.entries(meal.items).reduce((sum,[key,q])=>sum+q*ingredients[key].nutrition[0]/(ingredients[key].unit==='шт'?1:100),0);
+    assert(expected>0 && Number.isFinite(expected),recipe.id);
+    assert.equal(mealNutrition(meal).total[0],Math.round(expected),recipe.id);
+  }
+  const breakfast=portion(recipes.find(r=>r.id==='oats'),null);
+  assert(breakfast.items.oats<90 && breakfast.items.cottage>0);
+  assert(Math.abs(nutritionTotals(breakfast.items)[0]-560)<5);
+});
+
+test('Заготовки на неделю покрывают все приёмы, а партии сходятся с корзиной',()=>{
+  for(const mealsPerDay of [3,4,5]){
+    const opts={...settings,batchMode:true,days:7,mealsPerDay,mode:'budget'};
+    const plan=buildPlans(opts).plans.budget;
+    const batches=batchSchedule(plan.meals,opts.people,mealsPerDay);
+    assert.equal(plan.meals.length,7*mealsPerDay);
+    assert(batches.length<=2*mealsPerDay);
+    assert.equal(batches.reduce((n,b)=>n+b.servings,0),7*mealsPerDay*opts.people);
+    const quantities={};
+    for(const b of batches){
+      assert.equal(b.uses.reduce((n,use)=>n+use.portions,0),b.servings);
+      const byIngredient={...b.cook,...b.fresh};
+      for(const [key,quantity] of Object.entries(byIngredient)) quantities[key]=(quantities[key]??0)+quantity*b.servings;
+      for(const use of b.uses) if(use.day>=2 && Object.keys(b.cook).length) assert.equal(use.storage,'Морозилка');
+    }
+    assert.deepEqual(quantities,plan.quantities);
+  }
+  const rice=batchRecipes.find(r=>r.id==='batch-apple-rice');
+  const [entry]=batchSchedule([rice,rice],2,1);
+  assert.deepEqual(entry.uses.map(use=>use.storage),['Холодильник','Морозилка']);
+  assert.equal(entry.water[0].ml*entry.servings,rice.items.rice*2*4);
+  const {grams,remainder}=splitCookedWeight(2173,8);
+  assert.equal(grams*8+remainder,2173);
+  assert.equal(splitCookedWeight(0,8),null);
 });

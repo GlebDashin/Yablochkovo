@@ -1,3 +1,4 @@
+import {productNutrition} from '/recipes.mjs';
 const root=document.getElementById('product-view');
 const currency=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'});
 const digits=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
@@ -39,12 +40,14 @@ function show(info){
   main.append(element('p','product-city',city+' / '+info.merchant.title),element('h1',null,info.name));
   const price=element('div','product-price');
   price.append(element('strong',null,currency.format(info.price/100)),
-    element('span',null,info.isWeight?'за 1 кг':'за упаковку'));
+    element('span',null,info.isWeight?'за 1 кг':info.size?'за упаковку':'цена предложения'));
   main.append(price);
+  if(info.referenceOn) main.append(element('p','product-time','Цена из публичного каталога без адреса доставки. Снимок '+info.referenceOn.split('-').reverse().join('.')+'.'));
   if(info.checkedAt) main.append(element('p','product-time',(info.priceStatus==='live'?'Цена проверена ':'Сохранённая цена от ')+date.format(info.checkedAt)));
   const stats=element('dl','product-stats');
   datum(stats,'Магазин',info.merchant.title);
   datum(stats,'Город',info.merchant.area);
+  datum(stats,'Адрес магазина',info.storeAddress);
   datum(stats,'Источник',info.merchant.label);
   if(!info.isWeight && info.size) datum(stats,'Упаковка',numberAmount(info.size,info.unit));
   if(info.size && !info.isWeight) {
@@ -57,18 +60,19 @@ function show(info){
   if(info.rating) datum(stats,'Оценка магазина',digits.format(info.rating)+' из 5'+(info.ratingCount?' · '+digits.format(info.ratingCount)+' оценок':''));
   main.append(stats);
   const storeURL=secure(info.url);
-  if(storeURL){const link=element('a','hero-link',info.source==='leaflet'?'Открыть каталог акции':'Перейти в магазин');link.href=storeURL;link.target='_blank';link.rel='noopener';main.append(link);}
+  if(info.priceCondition) main.append(element('p','quick-caption',info.priceCondition));
+  if(storeURL){const link=element('a','hero-link','Перейти в магазин');link.href=storeURL;link.target='_blank';link.rel='noopener';main.append(link);}
   layout.append(photo,main);
   const extra=element('section','product-extra');
-  const nutrition=info.nutrition??info.nutritionReference;
-  if(nutrition || info.nutritionText){
+  const facts=productNutrition(info);
+  if(facts || info.nutritionText){
     const block=element('div','product-nutr');
     block.append(element('h2',null,'Пищевая ценность'));
-    if(nutrition){
-      block.append(element('p',null,info.nutrition?(info.nutritionBasis??'Данные каталога на 100 г'):'Справочная оценка для 100 '+info.unit));
+    if(facts){
+      block.append(element('p',null,facts.basis));
       const grid=element('dl','nutrition-grid');
       const labels=['Энергия','Белки','Жиры','Углеводы'];
-      nutrition.forEach((n,i)=>datum(grid,labels[i],digits.format(n)+(i?' г':' ккал')));
+      facts.values.forEach((n,i)=>datum(grid,labels[i],digits.format(n)+(i?' г':' ккал')));
       block.append(grid);
     }else block.append(element('p',null,info.nutritionText));
     extra.append(block);
