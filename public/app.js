@@ -1,9 +1,11 @@
-import {ingredients,dryIngredients,nutritionTotals,productNutrition,nutritionBasis,ingredientNutrition} from '/recipes.mjs';
-import {modes,replacementOptions,quoteMeals,portion,menuNutrition,allMeals,eligibleKeys,dailySlots,servingsAt,mealCost,basketForStore,defaultCalories,macroKeys,macroDistance} from '/planner.mjs';
+import {ingredients,dryIngredients,nutritionTotals,productNutrition,nutritionBasis,ingredientNutrition,dishStyles} from '/recipes.mjs';
+import {modes,replacementOptions,quoteMeals,portion,menuNutrition,allMeals,eligibleKeys,dailySlots,servingsAt,mealCost,basketForStore,defaultCalories,macroKeys,macroDistance,inventoryUsage} from '/planner.mjs';
 import {usableCatalog,priceLifetime,storeSettings,reprice,mixedQuote,estimatedPrices,macroProgress} from '/shopping.mjs';
 import {batchSchedule,splitCookedWeight} from '/batch.mjs';
-import {dishVisual,paintDishVisuals} from '/dish-photos.js';
+import {dishVisual} from '/dish-photos.js';
 import {openCheckout} from '/checkout.js';
+import {favoriteStorageKey,readFavorites} from '/meal-favorites.js';
+import {setupPantryDialog} from '/pantry.js';
 const $=id=>document.getElementById(id);
 const money=k=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:k%100?2:0,maximumFractionDigits:2}).format(k/100);
 const digits=n=>new Intl.NumberFormat('ru-RU').format(n);
@@ -13,7 +15,8 @@ const prefs={meat:'Мясо и птицу',fish:'Рыбу',dairy:'Молочно
 const defaults=['lenta','fix','metro','vkus','five','magnit'];
 const state={
   liked:[],disliked:[],maxMinutes:0,noOven:false,chefWish:'',chefEngine:'builtin',seed:1,custom:[],city:'moscow',budget:3500,people:2,days:3,mealsPerDay:3,batchMode:false,calories:null,excluded:[],selected:[...defaults],
-  storeChoice:'',shoppingMode:'single',multiStores:[...defaults],cards:[],pantry:{},servings:{},maxOccurrences:0,recentMenus:[],macroGoals:{},accepted:false,view:'menu',day:0,mode:'balanced',catalog:[],sources:[],loading:true,error:false,
+  storeChoice:'',shoppingMode:'single',multiStores:[...defaults],cards:[],pantry:{},servings:{},maxOccurrences:0,dishStyle:'any',recentMenus:[],macroGoals:{},accepted:false,view:'menu',day:0,mode:'balanced',catalog:[],sources:[],loading:true,error:false,
+  useFavorites:true,favoriteMeals:[],carryPantry:false,usePantry:false,
 };
 try{
   const currentSettings=localStorage.getItem('yablochkovo-settings');
@@ -32,6 +35,7 @@ try{
     if(Array.isArray(v.recentMenus)) state.recentMenus=v.recentMenus.filter(Array.isArray).slice(-3)
       .map(menu=>menu.filter(name=>typeof name==='string').slice(0,35));
     if(Number.isInteger(v.maxOccurrences) && v.maxOccurrences>=0 && v.maxOccurrences<=7) state.maxOccurrences=v.maxOccurrences;
+    if(Object.hasOwn(dishStyles,v.dishStyle)) state.dishStyle=v.dishStyle;
     if(['moscow','petersburg'].includes(v.city)) state.city=v.city;
     if(Number.isInteger(v.budget)&&v.budget>=100&&v.budget<=100000) state.budget=v.budget;
     if(Number.isInteger(v.calories) && v.calories>=300 && v.calories<=6000) state.calories=v.calories;
@@ -39,6 +43,7 @@ try{
     if([1,3,5,7].includes(v.days)) state.days=v.days;
     if([3,4,5].includes(v.mealsPerDay)) state.mealsPerDay=v.mealsPerDay;
     state.batchMode=v.batchMode===true;
+    state.useFavorites=v.useFavorites!==false;
     if(Array.isArray(v.excluded)) state.excluded=v.excluded.filter(x=>Object.hasOwn(prefs,x));
     if(['menu','basket'].includes(v.view) || state.batchMode && v.view==='batch') state.view=v.view;
     if(v.edition>=6){
@@ -47,6 +52,8 @@ try{
       if(Array.isArray(v.multiStores)) state.multiStores=defaults.filter(k=>v.multiStores.includes(k));
       state.cards=Array.isArray(v.cards)?v.cards.filter(k=>defaults.includes(k)):[];
       for(const [k,n] of Object.entries(v.pantry??{})) if(Object.hasOwn(ingredients,k) && Number.isSafeInteger(n) && n>0) state.pantry[k]=n;
+      state.carryPantry=v.carryPantry===true;
+      state.usePantry=state.carryPantry && v.usePantry===true;
       for(const [k,n] of Object.entries(v.servings??{})) if(/^\d+$/.test(k) && Number.isInteger(n) && n>=0 && n<=4) state.servings[k]=n;
       state.accepted=v.accepted===true;
     }else if(v.selected?.length===1 && defaults.includes(v.selected[0])) state.storeChoice=v.selected[0];
@@ -57,7 +64,7 @@ try{
 }catch{}
 let current, request=0, recalcFrame;
 function preferences(){
-  const {catalog,sources,loading,error,custom,...options}=state;
+  const {catalog,sources,loading,error,custom,favoriteMeals,...options}=state;
   return {...options,edition:6};
 }
 function writeLocal(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true;}catch{return false;}}
@@ -105,7 +112,57 @@ variety.oninput=()=>{
   showVariety();
   schedule();
 };
+const styleChoice=$('dish-style');
+styleChoice.append(...Object.entries(dishStyles).map(([key,title])=>new Option(title,key)));
+styleChoice.value=state.dishStyle;
+styleChoice.onchange=()=>{
+  state.dishStyle=styleChoice.value;
+  schedule();
+};
 const aria=(a,b)=>String(a===b);
+function showFavorites(){
+  const favorites=readFavorites();
+  $('favorite-setting').hidden=!favorites.size;
+  $('use-favorites').checked=state.useFavorites;
+  $('favorite-count').textContent='Учитывать любимые блюда ('+digits(favorites.size)+')';
+  state.favoriteMeals=state.useFavorites?[...favorites].sort():[];
+}
+$('use-favorites').onchange=e=>{state.useFavorites=e.target.checked;showFavorites();schedule();};
+window.addEventListener('storage',e=>{
+  if(e.key!==favoriteStorageKey && e.key!==null || !inPlanner) return;
+  showFavorites();
+  if(!state.accepted) schedule();
+});
+window.addEventListener('pageshow',()=>{
+  if(!inPlanner) return;
+  const before=JSON.stringify(state.favoriteMeals);
+  showFavorites();
+  if(!state.accepted && JSON.stringify(state.favoriteMeals)!==before) schedule();
+});
+
+const openPantryDialog=setupPantryDialog($('inventory-dialog'),(inventory,priority)=>{
+  state.pantry=inventory;
+  state.carryPantry=Object.keys(inventory).length>0;
+  state.usePantry=state.carryPantry && priority;
+  state.days=7;
+  state.day=0;
+  state.view='menu';
+  state.accepted=false;
+  undoEntry=null;
+  state.seed=crypto.getRandomValues(new Uint32Array(1))[0];
+  $('days').querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.value==='7')));
+  showPortions();
+  schedule();
+});
+document.addEventListener('click',e=>{
+  if(!e.target.closest('[data-transfer-pantry]')) return;
+  const plan=current?.plans[state.mode],estimated={};
+  if(plan){
+    for(const {key,remaining} of inventoryUsage(plan.quantities,state.pantry)) if(remaining>0) estimated[key]=remaining;
+    for(const item of plan.items) if(item.bought>item.needed) estimated[item.ingredient]=(estimated[item.ingredient]??0)+item.bought-item.needed;
+  }
+  openPantryDialog(state.pantry,state.usePantry,estimated);
+});
 function setupChoices(){
   for(const [key,values] of Object.entries({people:[1,2,3,4],days:[1,3,5,7],mealsPerDay:[3,4,5]})){
     $(key).innerHTML=values.map(n=>'<button type="button" data-value="'+n+'" aria-pressed="'+aria(state[key],n)+'">'+n+'</button>').join('');
@@ -289,7 +346,10 @@ function recalculate(keepMenu=false,chosen=null){
   const fields=[state.city,state.budget,state.people,state.days,state.mealsPerDay,state.calories,state.selected,state.excluded,state.liked,state.disliked,state.maxMinutes,state.noOven,state.seed,state.batchMode,state.pantry,state.servings,state.cards];
   if(state.shoppingMode==='multi') fields.push('multi');
   if(state.maxOccurrences) fields.push({maxOccurrences:state.maxOccurrences});
+  if(state.dishStyle!=='any') fields.push({dishStyle:state.dishStyle});
   if(state.recentMenus.length) fields.push({recentMenus:state.recentMenus});
+  if(state.favoriteMeals.length) fields.push({favoriteMeals:state.favoriteMeals});
+  if(state.usePantry) fields.push({usePantry:true});
   if(Object.keys(state.macroGoals).length) fields.push({macroGoals:state.macroGoals});
   const signature=JSON.stringify(fields);
   if(signature!==previousSettings){editedPlans.clear();swapHistory.clear();$('swap-status').textContent='';previousSettings=signature;}
@@ -338,7 +398,7 @@ function recalculate(keepMenu=false,chosen=null){
 function matchesSavedSettings(saved,signature){
   if(!saved) return false;
   if(saved===signature) return true;
-  if(state.batchMode || state.shoppingMode==='multi' || state.maxOccurrences || state.recentMenus.length || Object.keys(state.macroGoals).length) return false;
+  if(state.batchMode || state.shoppingMode==='multi' || state.maxOccurrences || state.dishStyle!=='any' || state.recentMenus.length || state.favoriteMeals.length || state.usePantry || Object.keys(state.macroGoals).length) return false;
   const fields=JSON.parse(signature).slice(0,14);
   if(Object.keys(state.pantry).length || Object.keys(state.servings).length || state.cards.length) return false;
   if(saved===JSON.stringify(fields)) return true;
@@ -395,7 +455,7 @@ function updatePlanControls(){
 }
 $('save-plan').onclick=()=>{const p=current?.plans[state.mode];if(p && savePlan(p)) render();};
 $('saved-plan').onclick=()=>{
-  Object.assign(state,{shoppingMode:'single',multiStores:[...defaults],maxOccurrences:0,recentMenus:[],macroGoals:{}},saved.settings,{accepted:true});stored();location.reload();
+  Object.assign(state,{shoppingMode:'single',multiStores:[...defaults],maxOccurrences:0,dishStyle:'any',recentMenus:[],macroGoals:{},carryPantry:false,usePantry:false},saved.settings,{accepted:true});stored();location.reload();
 };
 function applyReplacement(i,plan,next){
   if(current?.plans[state.mode]!==plan) return;
@@ -478,6 +538,12 @@ function render(){
   status.textContent=state.loading?'Загружаем цены…':reference?`${reference.title} · справочные цены`:dates.length?
     (status.dataset.state==='cached'?'Сохранённые цены · ':'Цены · ')+when.format(Math.min(...dates)):'';
   const plan=current?.plans[state.mode];
+  const report=$('inventory-report');
+  report.hidden=!plan || !state.carryPantry || !Object.keys(state.pantry).length;
+  if(!report.hidden) report.querySelector('ul').innerHTML=inventoryUsage(plan.quantities,state.pantry).map(({key,used,remaining})=>{
+    const {name,unit='г'}=ingredients[key];
+    return '<li><strong>'+text(name)+'</strong><span>В меню '+formatQuantity(used,unit)+' · останется '+formatQuantity(remaining,unit)+'</span></li>';
+  }).join('');
   if(plan?.shoppingMode==='multi'){
     const used=state.sources.filter(s=>plan.items.some(p=>p.shop===s.key));
     const checkedAt=used.map(s=>s.checkedAt).filter(Boolean);
@@ -509,10 +575,19 @@ function render(){
   const leftover=plan.items.reduce((sum,p)=>sum+(1-p.needed/p.bought)*p.total,0);
   const metrics=state.mode==='leftovers'?' · Остаток продуктов на '+money(Math.round(leftover)):state.mode==='quick'?' · До '+Math.max(...plan.meals.map(m=>m.minutes))+' мин на блюдо':'';
   const update=state.error?'<p>У части магазинов не удалось обновить каталог.</p>':'';
+  const priceLabel=unavailable?'Прежняя сумма':plan.estimated?'Ориентировочная стоимость':'Стоимость корзины';
   root.innerHTML=`
     <section class="detail" aria-label="${modes[state.mode].name}">
-    <header class="detail-header"><div><h3>${text(planStoreLabel(plan))} · ${unavailable?'прежняя сумма ':plan.estimated?'ориентир ≈ ':''}${money(plan.cost)}</h3><p>${unavailable?'Нет актуальной цены на весь набор':plan.cost>state.budget*100?'Сверх бюджета '+money(plan.cost-state.budget*100):'Остаток бюджета '+money(state.budget*100-plan.cost)}${metrics}</p>${update}</div>${tabs}</header>
-    ${plan.items.length?'<div class="order-bar"><button type="button" class="order-primary" data-order>Заказать продукты</button></div>':''}
+    <header class="detail-header">
+      <div>
+        <h2>${text(planStoreLabel(plan))}</h2>
+        <div class="plan-total"><strong>${plan.estimated && !unavailable?'≈ ':''}${money(plan.cost)}</strong><span>${priceLabel}</span></div>
+        <p>${unavailable?'Нет актуальной цены на весь набор':plan.cost>state.budget*100?'Сверх бюджета '+money(plan.cost-state.budget*100):'Остаток бюджета '+money(state.budget*100-plan.cost)}${metrics}</p>
+        ${update}
+      </div>
+      ${plan.items.length?'<button type="button" class="order-primary" data-order>Заказать продукты</button>':''}
+    </header>
+    ${tabs}
     <div id="detail-body"></div></section>`;
   renderDetail(plan);
 }
@@ -627,7 +702,6 @@ function renderDetail(plan){
   if(state.view==='batch'){
     const batches=batchSchedule(plan.meals,state.people,state.mealsPerDay,state.servings);
     target.innerHTML=renderBatches(batches)+periodNutrition(nutrition.total);
-    paintDishVisuals(target,batches.map(batch=>batch.meal));
     return;
   }
   const tabs=Array.from({length:state.days},(_,i)=>`<button type="button" data-day="${i}" aria-pressed="${aria(state.day,i)}">День ${i+1}</button>`).join('');
@@ -642,14 +716,13 @@ function renderDetail(plan){
     }).join('');
     const advance=Object.hasOwn(m.items,'beans')?' · заранее замочить и сварить фасоль':'';
     const method=m.method?`<details class="cook"><summary>Как приготовить · ${m.minutes} мин${advance}</summary><p>${text(m.method)}</p></details>`:'';
-    return `<div class="meal">${dishVisual(m,i)}
-      <div><small>${titles[m.slot]} · ${portionLabel(portions)}</small><strong>${text(m.name)}</strong><div class="meal-nutrition"><small>На порцию</small>${nutritionLine(nutritionTotals(m.items))}</div><div class="dish-ingredients" aria-label="Ингредиенты на ${portionLabel(portions)}">${contents}</div>${method}</div>
-      <div class="kcal"><b>${money(mealCost(m,plan,portions))}</b><span>Из купленных продуктов</span><button class="swap" type="button" data-swap="${start+i}" aria-label="Заменить блюдо ${text(m.name)}"><i aria-hidden="true">↻</i> Заменить</button></div></div>`;
+    return `<article class="meal">${dishVisual(m)}
+      <div class="meal-body"><small class="meal-slot">${titles[m.slot]} · ${portionLabel(portions)}</small><h3>${text(m.name)}</h3><div class="meal-nutrition"><small>На порцию</small>${nutritionLine(nutritionTotals(m.items))}</div><div class="dish-ingredients" aria-label="Ингредиенты на ${portionLabel(portions)}">${contents}</div>${method}</div>
+      <div class="meal-cost"><b>${money(mealCost(m,plan,portions))}</b><span>Из купленных продуктов</span><button class="swap" type="button" data-swap="${start+i}" aria-label="Заменить блюдо ${text(m.name)}">Заменить</button></div></article>`;
   }).join('');
   target.innerHTML=`<div class="day-tabs" role="group" aria-label="День меню">${tabs}</div><div class="meals">${rows}</div>
     ${nutritionSummary('Итого за день',nutrition.days[state.day],true)}${state.days>1?periodNutrition(nutrition.total):''}`;
   target.querySelectorAll('details').forEach((el,i)=>{if(openMeals[i]) el.open=true;});
-  paintDishVisuals(target,meals);
 }
 const cookedWeights=new Map();
 try{for(const [key,value] of JSON.parse(sessionStorage.getItem('yablochkovo-cooked-weights')??'[]')) cookedWeights.set(key,value);}catch{}
@@ -681,7 +754,7 @@ function renderBatch(batch,index){
     const time=slots.length===5 && slot==='snack'?'Перекус '+(position===1?1:2):titles[slot];
     return `<li><span>День ${day+1} · ${time}</span><strong>${portionLabel(portions)}</strong><span>${storage}</span></li>`;
   }).join('');
-  return `<article class="batch-card"><header>${dishVisual(meal,index)}<div><h4>${text(meal.name)}</h4><p>${portionLabel(servings)} · На порцию</p>${nutritionLine(nutritionTotals(meal.items))}</div></header>
+  return `<article class="batch-card"><header>${dishVisual(meal)}<div><h4>${text(meal.name)}</h4><p>${portionLabel(servings)} · На порцию</p>${nutritionLine(nutritionTotals(meal.items))}</div></header>
     <div class="batch-ingredients">
       ${cooking?`<div><h5>На всю партию</h5><ul>${ingredientsList(cook)}${water.map(w=>`<li><span>Вода${w.id?' · '+text(ingredients[w.id].name.toLowerCase()):''}</span><strong>≈ ${formatQuantity(Math.round(w.ml*servings),'мл')}</strong></li>`).join('')}</ul></div>`:''}
       ${Object.keys(fresh).length?`<div><h5>При подаче</h5><ul>${ingredientsList(fresh)}</ul><p>На порцию · ${Object.entries(fresh).map(([id,q])=>text(ingredients[id].name)+' '+formatQuantity(q,ingredients[id].unit??'г')).join(' · ')}</p></div>`:''}
@@ -771,29 +844,33 @@ function renderBasket(plan){
     alternatives.map(({store,items,missing,cost,address})=>`<details class="store-comparison"><summary><span>${text(store.shop.title)}</span><span>${!items.length?'Нет цен':missing.length?'Неполная корзина':estimate(items,cost)}</span></summary>
     ${missing.length?'<p>Без цены: '+missing.map(k=>text(ingredients[k].name)).join(', ')+'. '+(items.length?'Доступные позиции — '+estimate(items,cost)+'.':'')+'</p>':''}
     ${address?'<p>'+text(address)+'</p>':''}${shopActions(store.shop.key,items,'compare-'+store.shop.key)}${basketLines(items)}</details>`).join('')+
-    '</details><div class="shop-actions"><button type="button" data-copy="all">Скопировать общий список</button><button type="button" data-download>Скачать меню и список</button></div>';
+    '</details><div class="shop-actions"><button type="button" data-copy="all">Скопировать общий список</button>'+
+    (plan.items.length?'<button type="button" data-share>Поделиться ссылкой</button>':'')+
+    '<button type="button" data-transfer-pantry>Перенести остатки</button><button type="button" data-download>Скачать меню и список</button></div>';
 }
 function orderMenu(button){
   const plan=current.plans[state.mode], items=plan.items.filter(p=>!checked[lineKey(p)]);
   const pending=new Set(items.map(p=>p.ingredient)), target=button.dataset.retailer;
   const candidates=[];
   for(const [key,title] of Object.entries(cartStores)){
-    if(target && key!==target) continue;
+    if(!items.length || target && key!==target) continue;
     const store=state.catalog.find(s=>s.shop.key===key);
-    if(!store) continue;
     let lines=button.dataset.cart?shoppingLists.get(button.dataset.cart)?.filter(p=>pending.has(p.ingredient)):null;
     if(!lines){
-      lines=!unavailable && items.every(p=>p.shop===key)?items:basketForStore({items},store).items;
+      lines=!unavailable && items.every(p=>p.shop===key)?items:store?basketForStore({items},store).items:[];
     }
-    if(!lines.length) continue;
     const quoted=new Set(lines.map(p=>p.ingredient));
     candidates.push({key,title,items:lines,cost:lines.reduce((sum,p)=>sum+p.total,0),
-      missing:items.filter(p=>!quoted.has(p.ingredient)).map(p=>ingredients[p.ingredient].name)});
+      missing:items.filter(p=>!quoted.has(p.ingredient)).map(p=>({ingredient:p.ingredient,name:ingredients[p.ingredient].name,needed:p.needed}))});
   }
   candidates.sort((a,b)=>a.missing.length-b.missing.length || Number(b.key===plan.shop)-Number(a.key===plan.shop)
     || Number(b.key==='lenta')-Number(a.key==='lenta'));
+  const dishes=new Map(items.map(p=>[p.ingredient,new Set()]));
+  for(const [index,meal] of plan.meals.entries()){
+    if(servingsAt(state,index)) for(const key of Object.keys(meal.items)) dishes.get(key)?.add(meal.name);
+  }
   openCheckout({candidates,city:state.city,cards:state.cards,planCost:items.reduce((sum,p)=>sum+p.total,0),
-    budget:state.budget*100,needsShopping:items.length>0,money,formatQuantity,text});
+    budget:state.budget*100,needsShopping:items.length>0,money,formatQuantity,text,dishes});
 }
 function downloadMenu(plan){
   const items=purchaseGroups(plan.items).map(group=>'<h2>'+text(group.title)+(group.address?' · '+text(group.address):'')+'</h2>'+group.items.map(p=>`<label><input type="checkbox" ${checked[lineKey(p)]?'checked':''}> ${text(p.name)} — ${p.isWeight?formatQuantity(p.bought,'г'):p.qty+' уп. × '+formatQuantity(p.size,p.unit)} · ${money(p.total)}</label>`).join('')).join('');
@@ -827,6 +904,36 @@ async function copyBasket(button){
     $('swap-status').textContent='Список покупок скопирован.';
   }catch{const area=document.createElement('textarea');area.value=value;area.readOnly=true;area.setAttribute('aria-label','Список для копирования');$('swap-status').replaceChildren(area);area.select();}
 }
+const shareDialog=$('share-dialog'),shareUrl=$('share-url'),shareStatus=$('share-status'),shareCopy=$('share-copy'),shareLabel=$('share-url-label');
+let shareMessage='',shareRequest=0;
+async function shareBasket(){
+  const items=shoppingLists.get('all');
+  if(!items?.length) return;
+  const request=++shareRequest;
+  shareUrl.value='';shareLabel.hidden=shareCopy.hidden=true;
+  shareStatus.textContent='Создаём ссылку…';
+  shareDialog.showModal();
+  try{
+    const response=await fetch('/api/list/share',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      items:purchaseGroups(items).flatMap(group=>group.items.map(p=>({name:p.name,store:group.title,checked:Boolean(checked[lineKey(p)]),
+        quantity:p.isWeight?formatQuantity(p.bought,'г'):p.qty+' уп. × '+formatQuantity(p.size,p.unit)}))),
+    })});
+    const result=await response.json();
+    if(!response.ok) throw Error(result.error||'Не удалось создать ссылку.');
+    if(request!==shareRequest || !shareDialog.open) return;
+    shareUrl.value=result.url;
+    shareMessage=result.lan?'Ссылка действует 7 дней. Получатель должен быть в той же сети Wi-Fi, пока Яблочково запущено.':
+      'Ссылка открывается на этом компьютере. Для доступа с телефона подключите компьютер и телефон к одной сети Wi-Fi и создайте ссылку снова.';
+    shareStatus.textContent=shareMessage;
+    shareLabel.hidden=shareCopy.hidden=false;
+  }catch(err){
+    if(request===shareRequest && shareDialog.open) shareStatus.textContent=err.message;
+  }
+}
+shareCopy.onclick=async()=>{
+  try{await navigator.clipboard.writeText(shareUrl.value);shareStatus.textContent='Ссылка скопирована. '+shareMessage;}
+  catch{shareUrl.focus();shareUrl.select();shareStatus.textContent='Скопируйте выделенную ссылку. '+shareMessage;}
+};
 $('content').addEventListener('change',e=>{
   const key=e.target.dataset.bought;
   if(!key) return;
@@ -887,6 +994,7 @@ $('content').addEventListener('click',e=>{
   if(b.dataset.ingredient){chooseReplacement(Number(b.dataset.meal),b,b.dataset.ingredient);return;}
   if(b.dataset.cart || b.hasAttribute('data-order')){orderMenu(b);return;}
   if(b.hasAttribute('data-download')){downloadMenu(current.plans[state.mode]);return;}
+  if(b.hasAttribute('data-share')){shareBasket();return;}
   if(b.dataset.copy){copyBasket(b);return;}
   if(b.dataset.swap!=null){chooseReplacement(Number(b.dataset.swap),b);return;}
   if(b.dataset.view){state.view=b.dataset.view;stored();render();$('content').querySelector('[data-view="'+state.view+'"]')?.focus();return;}
@@ -959,7 +1067,7 @@ async function chefSwap(i,button){
     const groups={};
     for(const s of scoped.catalog) for(const [k,items] of Object.entries(s.byIngredient)) if(items.length) groups[k]=items;
     const response=await fetch('/api/chef',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      keys:eligibleKeys(groups,state),liked:state.liked,wish:state.chefWish,noOven:state.noOven,slot:plan.meals[i].slot,maxMinutes:Math.min(state.maxMinutes||90,mode==='quick'?25:90),
+      keys:eligibleKeys(groups,state),liked:state.liked,wish:state.chefWish,dishStyle:state.dishStyle,noOven:state.noOven,slot:plan.meals[i].slot,maxMinutes:Math.min(state.maxMinutes||90,mode==='quick'?25:90),
       recent:[...plan.meals,...state.custom.slice(-8)].map(m=>m.name).slice(-20)
     })});
     const idea=await response.json();if(!response.ok) throw Error(idea.error||'Не удалось получить рецепт.');
@@ -979,8 +1087,7 @@ document.querySelector('.hero').hidden=inPlanner;
 $('planner').hidden=!inPlanner;
 $('city').closest('label').hidden=!inPlanner;
 if(inPlanner){
-  document.querySelector('.site-footer').prepend($('base-link'));
-  $('settings-panel').open=!matchMedia('(max-width:740px)').matches;
-  setupChoices();showPortions();showTastes();syncBudget();showEngine();
+  $('settings-panel').open=!matchMedia('(max-width:800px)').matches;
+  setupChoices();showPortions();showTastes();syncBudget();showEngine();showFavorites();
   fetch('/api/chef/recipes').then(r=>r.json()).then(data=>{if(Array.isArray(data)) state.custom=data;}).catch(()=>{}).finally(()=>{load();pollSync();});
 }

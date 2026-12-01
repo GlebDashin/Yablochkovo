@@ -179,26 +179,32 @@ async function importSnapshot(request,env,city,key){
 async function cartProducts(env,city,shop,requestItems){
   if(!Object.hasOwn(cities,city) || !Array.isArray(requestItems) || requestItems.length<1 || requestItems.length>100) throw Error('Нет товаров для передачи.');
   const data=await catalog(env,city);
-  const products=Object.values(data.catalog.find(group=>group.shop.key===shop)?.byIngredient??{}).flat();
-  const indexed=new Map(products.map(p=>[p.id+':'+(p.storeId??''),p]));
+  const byIngredient=data.catalog.find(group=>group.shop.key===shop)?.byIngredient??{};
+  const indexed=new Map(Object.values(byIngredient).flat().map(p=>[p.id+':'+(p.storeId??''),p]));
   const requested=new Map();
   for(const item of requestItems){
-    if(!item || !Number.isSafeInteger(item.id) || item.id<1 || !Number.isSafeInteger(item.quantity) || item.quantity<1 || item.quantity>100000) throw Error('Некорректная позиция корзины.');
-    const key=item.id+':'+(item.storeId??'');
-    const product=indexed.get(key);
+    if(!item || !Number.isSafeInteger(item.quantity) || item.quantity<1 || item.quantity>100000) throw Error('Некорректная позиция корзины.');
+    const ingredient=Object.hasOwn(ingredients,item.ingredient)?item.ingredient:null;
+    if(item.id===null?!ingredient:!Number.isSafeInteger(item.id)||item.id<1) throw Error('Некорректная позиция корзины.');
+    const product=ingredient?(byIngredient[ingredient]??[]).find(p=>p.id===item.id && p.storeId===(item.storeId??undefined)):
+      indexed.get(item.id+':'+(item.storeId??''));
     const p=product??{id:item.id,isWeight:item.isWeight===true,
-      name:typeof item.name==='string' && item.name.length<=250?item.name:'Товар №'+item.id};
-    const quantity=(requested.get(p.id)?.quantity??0)+item.quantity;
+      name:typeof item.name==='string' && item.name.length<=250?item.name:ingredients[ingredient]?.name??'Товар №'+item.id};
+    const key=ingredient??p.id;
+    const previous=requested.get(key);
+    if(ingredient && previous) throw Error('Ингредиент указан дважды.');
+    const quantity=(previous?.quantity??0)+item.quantity;
     if(quantity>100000) throw Error('Слишком большое количество товара.');
     const needed=item.needed??(p.isWeight?item.quantity:item.quantity*(p.size??1));
     if(!Number.isSafeInteger(needed) || needed<1 || needed>100000000) throw Error('Некорректное количество для меню.');
-    requested.set(p.id,{p,quantity,needed:(requested.get(p.id)?.needed??0)+needed,missingFromCatalog:!product || !!requested.get(p.id)?.missingFromCatalog});
+    requested.set(key,{p,quantity,needed:(previous?.needed??0)+needed,ingredient:ingredient??product?.ingredient,
+      missingFromCatalog:!product || !!previous?.missingFromCatalog});
   }
-  return [...requested.values()];
+  return {requested:[...requested.values()],byIngredient};
 }
 
 export async function menuCart(env,shop,input,options){
   if(!['vkus','lenta'].includes(shop)) throw Error('Для этой сети передача корзины недоступна.');
-  const requested=await cartProducts(env,input.city,shop,input.items);
-  return reviewOrder(shop,requested,{...input,cityName:cities[input.city]},options);
+  const {requested,byIngredient}=await cartProducts(env,input.city,shop,input.items);
+  return reviewOrder(shop,requested,{...input,cityName:cities[input.city]},{...options,byIngredient});
 }

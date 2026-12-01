@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Все блюда — Яблочково</title>
+<meta name="description" content="Книга рецептов Яблочково с ингредиентами, калорийностью и способом приготовления.">
+<link rel="icon" href="/apple.png" type="image/png">
+<link rel="stylesheet" href="/styles.css">
+<script type="module" src="/recipe-catalog.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap top">
+    <a href="/" class="brand"><span class="mark" aria-hidden="true"><i></i></span>Яблочково</a>
+    <nav class="site-nav" aria-label="Разделы">
+      <a class="base-nav" href="/base">База продуктов</a>
+      <a class="catalog-link" href="/planner">К меню</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap base-main recipe-catalog">
+  <h1>Все блюда</h1>
+  <p class="base-intro">Рецепты для обычного меню и заготовок. Откройте блюдо, чтобы посмотреть ингредиенты и шаги приготовления.</p>
+  <div class="base-filters recipe-filters">
+    <label>Найти блюдо <input id="recipe-search" type="search" placeholder="Название или ингредиент"></label>
+    <label>Приём пищи <select id="recipe-slot"><option value="">Любой</option></select></label>
+    <label>Стиль <select id="recipe-style"><option value="">Любой</option></select></label>
+    <label class="recipe-batch-filter"><input id="recipe-batch" type="checkbox"> Для заготовок</label>
+  </div>
+  <p class="base-count" id="recipe-count" role="status">Загружаем рецепты…</p>
+  <div class="shop-actions"><button type="button" id="recipe-favorites" aria-pressed="false">Только любимые</button></div>
+  <p class="sr-only" id="recipe-favorite-status" role="status"></p>
+  <div id="recipe-grid" class="recipe-grid"></div>
+  <div class="base-more"><button type="button" id="recipe-more" hidden>Показать ещё</button></div>
+</main>
+<dialog id="recipe-dialog" aria-labelledby="recipe-title">
+  <form method="dialog"><button aria-label="Закрыть рецепт" autofocus>×</button></form>
+  <div id="recipe-detail"></div>
+</dialog>
+<footer class="site-footer wrap"><a href="/">Яблочково</a><span>Изображения показывают пример подачи.</span></footer>
+</body>
+</html>

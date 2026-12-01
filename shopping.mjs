@@ -1,4 +1,4 @@
-import {buildPlans,quoteMeals,purchase,allMeals,dailySlots,allowedMeal,portion,portionFits,servingsAt,macroDistance,hasMacroGoals,menuNutrition,macroKeys,refineMacroPlan} from './planner.mjs';
+import {buildPlans,quoteMeals,purchase,allMeals,dailySlots,allowedMeal,portion,portionFits,servingsAt,macroDistance,hasMacroGoals,menuNutrition,macroKeys,refineMacroPlan,comparePlanPreferences} from './planner.mjs';
 import {nutritionTotals} from './recipes.mjs';
 
 export const priceLifetime=72*3600000;
@@ -42,23 +42,32 @@ function emptyReason(s,stores){
   if(!priced.length) return 'Для выбранного магазина нет действующих цен на продукты. Проверьте карты скидок или выберите другой магазин.';
   const labels={breakfast:'завтрак',lunch:'обед',dinner:'ужин',snack:'перекус'};
   const slots=dailySlots(s.mealsPerDay);
-  for(const [i,slot] of slots.entries()){
-    if(!Array.from({length:s.days},(_,d)=>servingsAt(s,d*slots.length+i)).some(Boolean)) continue;
+  const active=new Map();
+  for(let i=0;i<s.days*slots.length;i++){
+    const slot=slots[i%slots.length];
+    if(servingsAt(s,i)) active.set(slot,(active.get(slot)??0)+1);
+  }
+  const groups=s.shoppingMode==='multi'?[priced]:priced.map(store=>[store]);
+  for(const [slot,count] of active){
     const permitted=allMeals(s).filter(m=>m.slot===slot && allowedMeal(m,{...s,mode:'balanced'}));
-    if(!permitted.length) return 'Ограничения по времени, оборудованию и продуктам исключили все блюда на '+labels[slot]+'.';
+    if(!permitted.length) return 'По стилю и другим ограничениям не осталось блюд на '+labels[slot]+'.';
     const sized=permitted.filter(m=>portionFits(portion(m,s.calories,s.mealsPerDay),s));
     if(!sized.length) return 'Для цели по калориям не нашлось подходящей порции на '+labels[slot]+'.';
     const covers=(meal,stores)=>Object.keys(meal.items).every(k=>s.pantry?.[k] || stores.some(store=>store.byIngredient[k]?.length));
-    const possible=s.shoppingMode==='multi'?sized.some(m=>covers(m,priced)):priced.some(store=>sized.some(m=>covers(m,[store])));
-    if(!possible)
+    const available=Math.max(...groups.map(stores=>new Set(sized.filter(m=>covers(m,stores)).map(m=>m.name.trim().toLowerCase())).size));
+    if(!available)
       return 'В выбранных магазинах не хватает ингредиентов для блюда на '+labels[slot]+'.';
+    const required=Math.ceil(count/(s.maxOccurrences||count));
+    if(available<required) return 'На '+labels[slot]+' нужно '+required+' разных блюд. Доступно '+available+'. Измените стиль, лимит повторов или магазины.';
   }
-  if(s.maxOccurrences) return 'Для всех приёмов не удалось подобрать блюда с выбранным лимитом повторов. Разрешите больше повторов или добавьте магазин.';
+  if(s.maxOccurrences) return 'С выбранным лимитом повторов не удалось собрать всё меню. Измените стиль блюд, лимит или магазины.';
   return 'Не удалось собрать всё меню. Добавьте магазин или измените ограничения.';
 }
 
 function preferMenu(mode,candidate,current,settings){
   if(!current) return true;
+  const preference=comparePlanPreferences(candidate,current,settings);
+  if(preference) return preference<0;
   if(mode!=='budget' && candidate.estimated!==current.estimated) return !candidate.estimated;
   if(hasMacroGoals(settings)){
     const difference=macroDistance(candidate,settings)-macroDistance(current,settings);

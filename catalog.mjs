@@ -234,7 +234,7 @@ async function fixCatalog(shop){
   }))};
 }
 const retailTerms={buckwheat:'гречка',rice:'рис',oats:'хлопья овсяные',pasta:'спагетти',milk:'молоко',lentils:'чечевица',couscous:'кускус',bulgur:'булгур',cottage:'творог',eggs:'яйцо куриное',oil:'масло подсолнечное',chicken:'филе куриное',apple:'яблоки',banana:'бананы',carrot:'морковь',potato:'картофель',cucumber:'огурцы',tomato:'томаты',pepper:'перец сладкий',onion:'лук репчатый',turkey:'филе индейки',bread:'хлеб ржаной',yogurt:'йогурт натуральный',broccoli:'брокколи',cannedcorn:'кукуруза консервированная'};
-function retailText(value){
+export function retailText(value){
   return (value??'').replaceAll('&amp;','&').replaceAll('&nbsp;',' ').replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&thinsp;',' ').trim();
 }
 function metroProducts(page,shop){

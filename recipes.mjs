@@ -164,3 +164,25 @@ export const recipes = [
 ];
 export const needsOven = meal => /духов|противн|запек|запеч|выпек|выпеч|выпека|запёк/i.test((meal.name??'')+' '+(meal.method??''));
 export const slots=['breakfast','lunch','dinner','snack'];
+
+export const dishStyles={simple:'Простые',unusual:'Необычные',refined:'Изысканные'};
+const familyStyles={
+  layers:'unusual',cakes:'unusual',salad:'unusual',bakedoats:'unusual',
+  crust:'refined',omelet:'refined',
+};
+const unusualRecipes=new Set([
+  'shakshuka','baked-apple','buckwheat-bowl','couscous-breakfast','cottage-pancake','rosti','banana-loaf',
+  'savory-rice','tuna-potato','bean-toast','chicken-noodles','fishcakes','buck-patties','lentil-shepherd',
+  'batch-lentil-toast','batch-buckwheat-lentils','batch-banana-bites',
+]);
+const refinedRecipes=new Set([
+  'rice-pudding','apple-cottage','stuffed-tomatoes','cold-beet','zucchini-boats','couscous-crust',
+  'cabbage-steak','pasta-bake','batch-frittata',
+]);
+export function dishStyle(meal){
+  if(Object.hasOwn(dishStyles,meal.style)) return meal.style;
+  const family=meal.family??(meal.id?.startsWith('chef-')?meal.id.split('-')[1]:null);
+  if(Object.hasOwn(familyStyles,family)) return familyStyles[family];
+  if(unusualRecipes.has(meal.id)) return 'unusual';
+  return refinedRecipes.has(meal.id)?'refined':'simple';
+}

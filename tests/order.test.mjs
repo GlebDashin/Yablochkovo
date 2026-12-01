@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {reviewOrder} from '../order.mjs';
+import {menuCart} from '../server.mjs';
 
 const requested=[1,2,3].map(id=>({p:{id,name:'Продукт '+id},quantity:2}));
 const input={action:'check',cityName:'Москва',address:'Тестовая, 1'};
@@ -59,6 +60,38 @@ test('ВкусВилл без входа показывает неизвестн
   assert.equal(calls,1);
 });
 
+test('ВкусВилл без входа ищет замену в каталоге и передаёт новую фасовку по кнопке',async()=>{
+  const original={ingredient:'oats',needed:820,quantity:2,p:{id:1,name:'Хлопья овсяные 500 г',unit:'г',size:500}};
+  const missing={ingredient:'carrot',needed:500,quantity:500,p:{id:null,name:'Морковь'},missingFromCatalog:true};
+  const transfers=[];
+  const run=patch=>reviewOrder('vkus',[original,missing],{...input,...patch},{connect:async(endpoint,token)=>{
+    assert.equal(token,undefined);
+    return async(name,args)=>{
+      if(name==='vkusvill_products_search') return {items:[]};
+      if(name==='vkusvill_product_analogs') return {products:[{id:2,name:'Хлопья овсяные 400 г'}]};
+      if(name==='vkusvill_cart_link_create'){
+        transfers.push(args.products);
+        return {link:'https://vkusvill.ru/mobile?basket&share=test'};
+      }
+      assert.equal(name,'vkusvill_product_details');
+      return {id:2,name:'Хлопья овсяные 400 г',unit:'шт',weight:{value:.4,unit:'кг'},price:{current:60,currency:'RUB'}};
+    };
+  }});
+  const first=await run({});
+  assert.equal(first.canReplace,true);
+  const replacement=await run({action:'replace',ingredient:'oats',revision:first.revision});
+  assert.deepEqual(replacement.replacements,{oats:2});
+  assert.equal(replacement.rows[0].status,'estimate');
+  assert.equal(replacement.rows[0].orderQuantity,3);
+  assert.equal(replacement.estimateTotal,18000);
+  assert.equal(replacement.total,0);
+  const selection={replacements:replacement.replacements,revision:replacement.revision};
+  assert.equal((await run({...selection,action:'create',partial:true})).url,undefined);
+  assert.equal((await run({...selection,action:'handoff'})).url,undefined);
+  assert.ok((await run({...selection,action:'handoff',partial:true})).url);
+  assert.deepEqual(transfers,[[{id:2,q:3}]]);
+});
+
 test('Без числового остатка и при несовпадении магазина или артикула подтверждения нет',async()=>{
   const options=lenta({11:[null,null,null]});
   const connect=async()=>{
@@ -93,6 +126,88 @@ test('Для новой фасовки пересчитывается число
   };
   const r=await reviewOrder('lenta',lines,input,{connect});
   assert.deepEqual(r.rows.map(x=>[x.status,x.requested,x.available]),[['short',3,2],['short',950,500]]);
+});
+
+test('Лента заменяет отсутствующий товар аналогом и перепроверяет фасовку перед ссылкой',async()=>{
+  const rows=[{p:{id:1,name:'Хлопья овсяные 500 г',size:500,unit:'г'},ingredient:'oats',needed:900,quantity:2}];
+  const transfers=[];
+  let stock=4;
+  const options={connect:async()=>async(name,args)=>{
+    if(name==='storefront_resolve_store') return {addressUsed:args.address,hubs:[{aliasId:11,format:'super'},{aliasId:12,format:'hyper'}]};
+    if(name==='storefront_products_search'){
+      assert.equal(args.storeId,11);
+      return {storeId:11,items:[{id:2,name:'Хлопья овсяные 400 г'},{id:3,name:'Овсяные хлопья 500 г'}]};
+    }
+    if(name==='storefront_cart_link_create'){
+      transfers.push(args.items);
+      return {link:'https://lenta.com/?share_id=replaced'};
+    }
+    assert.equal(name,'storefront_product_details');
+    assert.equal(args.storeId,11);
+    const item=args.id===1?{id:1,name:rows[0].p.name,price:45,stock:0}:
+      args.id===2?{id:2,name:'Хлопья овсяные 400 г',package:'400 г',price:39,stock}:
+      {id:3,name:'Печенье овсяное 500 г',package:'500 г',price:30,stock:10};
+    return {item,storeId:11,channel:'lo'};
+  }};
+  const replace=await reviewOrder('lenta',rows,{...input,action:'replace',hubId:11,ingredient:'oats'},options);
+  assert.deepEqual(replace.replacements,{oats:2});
+  assert.equal(replace.rows[0].replaced,rows[0].p.name);
+  assert.equal(replace.rows[0].packSize,400);
+  assert.equal(replace.rows[0].orderQuantity,3);
+  assert.equal(replace.total,11700);
+  assert.deepEqual(transfers,[]);
+  const create={...input,action:'create',hubId:11,replacements:replace.replacements,revision:replace.revision};
+  assert.match((await reviewOrder('lenta',rows,create,options)).url,/share_id=replaced/);
+  assert.deepEqual(transfers,[[{id:2,quantity:3}]]);
+  stock=2;
+  const changed=await reviewOrder('lenta',rows,create,options);
+  assert.equal(changed.changed,true);
+  assert.equal(changed.url,undefined);
+  assert.equal(changed.rows[0].status,'short');
+  assert.equal(transfers.length,1);
+});
+
+test('ВкусВилл ищет подтверждённые аналоги и ингредиенты без сохранённого артикула',async()=>{
+  let cart;
+  const options={accessToken:'fixture-token',connect:async(endpoint,token)=>{
+    assert.equal(token,'fixture-token');
+    return async(name,args)=>{
+      if(name==='vkusvill_products_search') return {items:args.q.includes('морковь')?[{id:9,name:'Морковь мытая'}]:[]};
+      if(name==='vkusvill_product_analogs'){
+        assert.equal(args.id,1);
+        return {products:[{id:2,name:'Хлопья овсяные, 400 г'}]};
+      }
+      if(name==='vkusvill_cart_link_create'){
+        cart=args.products;
+        return {link:'https://vkusvill.ru/mobile?basket&share=replaced'};
+      }
+      assert.equal(name,'vkusvill_product_details');
+      const {id}=args;
+      if(id===9) return {id,name:'Морковь мытая',unit:'кг',price:{current:90,currency:'RUB'},available_quantity:2};
+      return {id,name:'Хлопья овсяные, 400&nbsp;г',unit:'шт',weight:{value:.4,unit:'кг'},
+        available_quantity:id===1?0:4,price:{current:65,currency:'RUB'}};
+    };
+  }};
+  const items=[
+    {id:1,name:'Хлопья овсяные',ingredient:'oats',needed:810,quantity:2},
+    {id:null,ingredient:'carrot',needed:515,quantity:515},
+  ];
+  const shop={key:'vkus',id:1,provider:'vkus'};
+  const now=Date.now();
+  const offer={id:1,name:'Хлопья овсяные 500 г',size:500,unit:'г',price:8000,shop:'vkus'};
+  const snapshot={shop,checkedAt:now,byIngredient:{oats:[offer]}};
+  const DB={prepare(){return {bind(key){return {first(){return key.endsWith(':vkus')?{checked_at:now,payload:JSON.stringify(snapshot)}:null;}};}};}};
+  const run=patch=>menuCart({DB},'vkus',{city:'moscow',items,...patch},options);
+  const first=await run({action:'check'});
+  assert.deepEqual(first.rows.map(row=>row.status),['absent','unknown']);
+  const replaced=await run({action:'replace',revision:first.revision});
+  assert.deepEqual(replaced.replacements,{oats:2,carrot:9});
+  assert.deepEqual(replaced.rows.map(row=>[row.name,row.orderQuantity,row.bought]),[
+    ['Хлопья овсяные, 400 г',3,3],['Морковь мытая',.52,520],
+  ]);
+  assert.equal(replaced.total,24180);
+  assert.match((await run({action:'create',replacements:replaced.replacements,revision:replaced.revision})).url,/share=replaced/);
+  assert.deepEqual(cart,[{id:2,q:3},{id:9,q:.52}]);
 });
 
 test('Вход ВкусВилла привязан к браузеру, к адресу возврата и к одноразовому PKCE',async t=>{

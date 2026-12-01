@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {lookupShop,shops,matchesIngredient,normalize} from '../catalog.mjs';
 import {api,menuCart} from '../server.mjs';
-import {basketForStore,buildPlans} from '../planner.mjs';
+import {basketForStore,buildPlans,replacementOptions} from '../planner.mjs';
+import {batchSchedule} from '../batch.mjs';
+import {dishStyle,dishStyles} from '../recipes.mjs';
+import {buildStorePlans,storeSettings} from '../shopping.mjs';
 
 test('Фасовка в КГ и Л распознаётся без зависимости от регистра',async t=>{
   t.mock.method(globalThis,'fetch',async url=>{
@@ -77,6 +80,24 @@ test('Справочный снимок Пятёрочки использует�
   }
   const product=await (await api(request('/api/product?city=petersburg&shop=five&id='+products[0].id))).json();
   assert.equal(product.priceStatus,'reference');
+});
+
+test('Для Пятёрочки каждый стиль даёт 35 разных блюд, включая заготовки и замены',async()=>{
+  const {catalog,sources}=await (await api(new Request('http://localhost/api/catalog?city=moscow'))).json();
+  for(const batchMode of [false,true]) for(const style of Object.keys(dishStyles)){
+    const settings={catalog,sources,selected:['five'],days:7,people:1,budget:7000,
+      excluded:[],seed:1,mealsPerDay:5,maxOccurrences:1,batchMode,dishStyle:style,mode:'budget'};
+    const plan=buildStorePlans(settings,['budget']).plans.budget;
+    assert.ok(plan,style+' batch='+batchMode);
+    assert.equal(plan.meals.length,35);
+    assert.equal(new Set(plan.meals.map(meal=>meal.name.toLowerCase())).size,35);
+    assert.ok(plan.meals.every(meal=>dishStyle(meal)===style));
+    if(batchMode) assert.equal(batchSchedule(plan.meals,1,5).length,35);
+    const scoped=storeSettings(settings,plan);
+    const replacements=replacementOptions(plan,0,scoped);
+    assert.ok(replacements.length,style+' batch='+batchMode);
+    assert.ok(replacements.every(next=>next.meals.every(meal=>dishStyle(meal)===style)));
+  }
 });
 
 test('Товар из одной базы переносится в корзины магазинов в их единицах',async()=>{

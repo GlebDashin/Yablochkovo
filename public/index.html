@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#faf8f3">
+<meta name="theme-color" content="#ffffff">
 <title>Яблочково — меню и продуктовая корзина</title>
 <meta name="description" content="Подберите меню на несколько дней и соберите продуктовую корзину по ценам магазинов.">
 <link rel="icon" href="/apple.png" type="image/png">
@@ -14,22 +14,25 @@
 <header class="site-header">
   <div class="wrap top">
     <a href="/" class="brand"><span class="mark" aria-hidden="true"><i></i></span>Яблочково</a>
-    <a class="base-nav" id="base-link" href="/base">База продуктов</a>
-    <label class="location"><span aria-hidden="true">⌖</span><span class="sr-only">Город</span><select id="city"><option value="moscow">Москва</option><option value="petersburg">Санкт-Петербург</option></select></label>
+    <nav class="site-nav" aria-label="Разделы">
+      <a class="base-nav" id="base-link" href="/base">База продуктов</a>
+      <a class="catalog-link" href="/recipes">Все блюда</a>
+    </nav>
+    <label class="location" hidden><span class="sr-only">Город</span><select id="city"><option value="moscow">Москва</option><option value="petersburg">Санкт-Петербург</option></select></label>
   </div>
 </header>
 <main class="wrap">
   <section class="hero" aria-labelledby="title">
     <div class="hero-text">
-      <h1 id="title">Меню под<br><em>ваш бюджет</em></h1>
-      <p>Составьте меню на несколько дней, сравните цены магазинов и соберите список покупок.</p>
+      <h1 id="title">Меню под <span>ваш бюджет</span></h1>
+      <p>Подберите блюда на несколько дней, сравните цены в магазинах и соберите список покупок.</p>
       <a class="hero-link" href="/planner">Перейти к меню</a>
     </div>
     <div class="hero-image"><img src="/bowl.jpg" width="800" height="800" alt=""></div>
   </section>
   <section id="planner" class="workspace" hidden tabindex="-1" aria-label="Планировщик">
     <aside class="settings">
-      <details id="settings-panel" open><summary>Бюджет и порции <small id="settings-overview"></small></summary>
+      <details id="settings-panel" open><summary>Настройки меню <small id="settings-overview"></small></summary>
       <div class="setting budget-setting">
         <label for="budget">Бюджет на продукты</label>
         <div class="money"><input id="budget" type="number" inputmode="numeric" min="100" max="100000" value="3500" step="1"><span>₽</span></div>
@@ -40,12 +43,21 @@
         <div><span id="people-label">Человек</span><div id="people" class="segmented" role="group" aria-labelledby="people-label"></div></div>
         <div><span id="days-label">Дней</span><div id="days" class="segmented" role="group" aria-labelledby="days-label"></div></div>
       </div>
-      </details>
       <div class="setting variety-setting">
         <label for="variety">Разнообразие меню</label>
         <output id="variety-value" for="variety">Без ограничения повторов</output>
         <input id="variety" type="range" min="0" max="7" step="1" value="0" aria-valuetext="Без ограничения повторов">
         <div class="range-labels" aria-hidden="true"><span>Можно повторять</span><span>Без повторов</span></div>
+      </div>
+      <div class="setting dish-style-setting">
+        <label for="dish-style">Стиль блюд</label>
+        <select id="dish-style"><option value="any">Любые блюда</option></select>
+      </div>
+      <div class="setting planner-extras">
+        <div class="feature-tooltip"><a class="quiet-action" href="/recipes" aria-describedby="favorites-tip">Добавить любимые блюда</a>
+          <span id="favorites-tip" role="tooltip">Отметьте блюда сердечком в каталоге. При подборе меню Яблочково будет чаще их предлагать.</span></div>
+        <label id="favorite-setting" hidden><input type="checkbox" id="use-favorites"> <span id="favorite-count"></span></label>
+        <button type="button" class="quiet-action" data-transfer-pantry>Перенести остатки</button>
       </div>
       <fieldset id="shopping-settings" class="setting">
         <legend>Где покупать</legend>
@@ -83,13 +95,15 @@
         <div id="wish-field" hidden><label for="chef-wish">Пожелание повару</label><textarea id="chef-wish" rows="2" maxlength="300" placeholder="Например, хочу хрустящую корочку и кисло-сладкий соус"></textarea></div>
         <small id="chef-info"></small>
       </details>
-      </details></aside>
+      </details></details>
+    </aside>
     <div class="results">
-      <header class="result-title"><div><h2>Ваше меню</h2><p id="subtitle"></p></div><span id="source-status" class="source-status" aria-live="polite"></span></header>
+      <header class="result-title"><div><h1>Ваше меню</h1><p id="subtitle"></p></div><span id="source-status" class="source-status" aria-live="polite"></span></header>
       <div id="result-status" class="sr-only" aria-live="polite"></div>
       <div id="mode-choices" class="cards" role="group" aria-label="Варианты меню"></div>
       <div class="plan-actions"><button id="remix">Другая подборка</button><button id="save-plan" hidden>Сохранить меню</button><button id="saved-plan" hidden>Моё сохранённое меню</button><button id="undo" hidden>Отменить замену</button></div>
       <p id="saved-status" role="status" hidden></p>
+      <details id="inventory-report" class="inventory-report" hidden><summary>Расход домашних запасов</summary><ul></ul></details>
       <div id="content"></div>
       <fieldset id="macro-goals" hidden>
         <legend>БЖУ · факт / цель, г в день</legend>
@@ -106,13 +120,32 @@
     </div>
   </section>
 </main>
+<dialog id="inventory-dialog" aria-labelledby="inventory-title">
+  <form method="dialog"><button aria-label="Закрыть" autofocus>×</button></form>
+  <h2 id="inventory-title">Остатки на следующую неделю</h2>
+  <p>Укажите продукты, которые у вас есть, и их вес до очистки и готовки.</p>
+  <form id="inventory-form">
+    <button id="inventory-fill" class="link-button" type="button" hidden>Подставить расчётные остатки после текущего меню</button>
+    <div id="inventory-rows"></div>
+    <label class="inventory-priority"><input type="checkbox" id="inventory-priority"> Постараться использовать все запасы</label>
+    <small>Запасы вычитаются из покупок. С этой опцией подбор отдаёт приоритет блюдам, которые помогут их израсходовать.</small>
+    <button class="order-primary" type="submit">Составить меню на 7 дней</button>
+  </form>
+</dialog>
+<dialog id="share-dialog" aria-labelledby="share-title">
+  <form method="dialog"><button aria-label="Закрыть" autofocus>×</button></form>
+  <h2 id="share-title">Поделиться списком покупок</h2>
+  <p id="share-status" role="status"></p>
+  <label id="share-url-label" hidden>Ссылка на список <input id="share-url" type="url" readonly></label>
+  <button type="button" class="order-primary" id="share-copy" hidden>Скопировать ссылку</button>
+</dialog>
 <dialog id="order-dialog" aria-labelledby="order-title">
   <header><h2 id="order-title">Заказать продукты</h2><form method="dialog"><button aria-label="Закрыть">×</button></form></header>
   <form id="order-form">
     <label>Магазин <select id="order-shop"></select></label>
     <label id="order-address-label"><span id="order-city"></span><input id="order-address" autocomplete="street-address" maxlength="200" minlength="4" placeholder="Улица и дом"></label>
-    <p id="order-estimate"></p><p id="order-missing" hidden></p>
-    <p id="order-vkus-help" hidden>Передайте список в корзину ВкусВилла. В магазине войдите в свой аккаунт и выберите адрес доставки — там появятся наличие и итоговая цена.</p>
+    <p id="order-estimate"></p><p id="order-catalog-status" hidden></p>
+    <p id="order-vkus-help" hidden>Аналоги можно найти в каталоге ВкусВилла. Для проверки остатков по адресу подключите аккаунт с выбранным адресом доставки.</p>
     <button class="order-primary" type="submit">Проверить наличие</button>
   </form>
   <div id="order-review" aria-live="polite"></div>
@@ -126,6 +159,6 @@
   <div id="quick-body"></div>
 </dialog>
 <details id="phone-links" class="phone-links wrap" hidden><summary>Открыть на телефоне</summary><p>Откройте ссылку на телефоне в той же сети Wi-Fi.</p><div></div></details>
-<footer class="site-footer wrap"><span>Яблочково</span><span>Стоимость доставки и наличие по вашему адресу уточняются в магазине.</span></footer>
+<footer class="site-footer wrap"><a href="/">Яблочково</a><span>Стоимость доставки и наличие уточняются в магазине.</span></footer>
 </body>
 </html>

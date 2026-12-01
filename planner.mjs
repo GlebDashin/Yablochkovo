@@ -1,8 +1,10 @@
-import {ingredients,recipes,needsOven,nutritionTotals,ingredientNutrition} from './recipes.mjs';
+import {ingredients,recipes,needsOven,nutritionTotals,ingredientNutrition,dishStyles,dishStyle} from './recipes.mjs';
 
 import {kitchen} from './chef.mjs';
-import {batchRecipes} from './batch.mjs';
-export const cookbook=[...recipes,...kitchen()];
+import {batchRecipes,weeklyRecipes} from './batch.mjs';
+const kitchenRecipes=[...kitchen()];
+const batchCookbook=[...batchRecipes,...kitchenRecipes.filter(meal=>meal.batch)];
+export const cookbook=[...recipes,...kitchenRecipes,...weeklyRecipes];
 export const modes={
   balanced:{name:'Разнообразное',description:'Меньше повторов за неделю'},
   quick:{name:'До 25 минут',description:'Каждое блюдо готовится до 25 минут'},
@@ -86,8 +88,8 @@ export function refineMacroPlan(plan,settings){
     for(const {index,meal} of options.slice(0,64)){
       const old=best.meals[index];
       const meals=best.meals.map((m,i)=>i===index || settings.batchMode && m.id===old.id?meal:m);
-      updated=quoteMeals(meals,settings);
-      if(updated) break;
+      const candidate=quoteMeals(meals,settings);
+      if(candidate && comparePlanPreferences(candidate,best,settings)<=0){updated=candidate;break;}
     }
     if(!updated) break;
     best=updated;
@@ -142,6 +144,7 @@ function stockByIngredient(catalog,selected){
   return Object.fromEntries(Object.keys(ingredients).map(k=>[k,stores.flatMap(s=>s.byIngredient[k]??[])]));
 }
 export function allowedMeal(m,s){
+  if(Object.hasOwn(dishStyles,s.dishStyle) && dishStyle(m)!==s.dishStyle) return false;
   if(s.noOven && needsOven(m)) return false;
   const keys=Object.keys(m.items);
   if(s.mode==='quick' && m.minutes>25 || s.maxMinutes && m.minutes>s.maxMinutes) return false;
@@ -149,20 +152,55 @@ export function allowedMeal(m,s){
   return keys.every(k=>ingredients[k] && !s.disliked?.includes(k) && !ingredients[k].exclude?.some(x=>exclusions.includes(x)));
 }
 export function eligibleKeys(available,s){
-  return Object.keys(available).filter(k=>available[k].length && allowedMeal({items:{[k]:1},minutes:0},s));
+  const settings={...s,dishStyle:null};
+  return Object.keys(available).filter(k=>available[k].length && allowedMeal({items:{[k]:1},minutes:0},settings));
 }
-export function allMeals(s){return s.batchMode?batchRecipes:[...cookbook,...(s.custom??[])];}
+export function allMeals(s){return s.batchMode?batchCookbook:[...cookbook,...(s.custom??[])];}
+export function recipeCatalog(custom=[]){
+  const entries=new Map();
+  for(const meal of [...allMeals({custom}),...batchCookbook]){
+    // Lunch and dinner sometimes reference the same recipe.
+    const key=JSON.stringify([meal.name,meal.items,meal.method]);
+    if(!entries.has(key)) entries.set(key,{meal,slots:[],batch:false});
+    const entry=entries.get(key);
+    if(!entry.slots.includes(meal.slot)) entry.slots.push(meal.slot);
+    entry.batch ||= Boolean(meal.batch);
+  }
+  return [...entries.values()];
+}
 function preference(m,s){return Object.keys(m.items).filter(k=>s.liked?.includes(k)).length;}
 export function servingsAt(settings,index){
   const n=settings.servings?.[index];
   return Number.isInteger(n) && n>=0 && n<=4 ? n : settings.people;
 }
+function rawQuantity(key,quantity){
+  return Math.ceil(quantity/(ingredients[key].yield??1));
+}
 function neededToBuy(key,quantity,settings){
-  return Math.max(0,Math.ceil(quantity/(ingredients[key].yield??1))-(settings.pantry?.[key]??0));
+  return Math.max(0,rawQuantity(key,quantity)-(settings.pantry?.[key]??0));
+}
+export function inventoryUsage(quantities,pantry){
+  return Object.entries(pantry??{}).map(([key,stock])=>{
+    const used=Math.min(stock,rawQuantity(key,quantities[key]??0));
+    return {key,stock,used,remaining:stock-used};
+  });
+}
+function inventoryCoverage(quantities,pantry){
+  return inventoryUsage(quantities,pantry).reduce((sum,{used,stock})=>sum+(stock>0?used/stock:0),0);
 }
 function waste(items){return items.reduce((cost,p)=>cost+(1-p.needed/p.bought)*p.total,0);}
 // Lunch and dinner versions of a recipe can have different IDs and serving sizes.
-function dishKey(meal){return (meal.name||meal.id).trim().toLowerCase();}
+export function dishKey(meal){return (meal.name||meal.id).trim().toLowerCase();}
+export function comparePlanPreferences(a,b,settings){
+  if(settings.usePantry){
+    const difference=inventoryCoverage(b.quantities,settings.pantry)-inventoryCoverage(a.quantities,settings.pantry);
+    if(Math.abs(difference)>1e-8) return difference;
+  }
+  if(!settings.favoriteMeals?.length) return 0;
+  const favorites=new Set(settings.favoriteMeals);
+  const count=plan=>new Set(plan.meals.filter((m,i)=>servingsAt(settings,i) && favorites.has(dishKey(m))).map(dishKey)).size;
+  return count(b)-count(a);
+}
 export function quoteMeals(meals,settings){
   const {people,budget,catalog,selected,excluded}=settings;
   const available=stockByIngredient(catalog,selected), quantities={},counts={};
@@ -367,7 +405,8 @@ export function buildPlans(settings,requestedModes=Object.keys(modes)){
     for(const [mode,plan] of Object.entries(base.plans)){
       const current=result.plans[mode];
       const difference=current?macroDistance(plan,settings)-macroDistance(current,settings):-Infinity;
-      if(difference<0 || difference===0 && plan.cost<current.cost) result.plans[mode]=plan;
+      const preference=current?comparePlanPreferences(plan,current,settings):-1;
+      if(preference<0 || preference===0 && (difference<0 || difference===0 && plan.cost<current.cost)) result.plans[mode]=plan;
     }
     if(base.minimum!==null && (result.minimum===null || base.minimum<result.minimum)){
       result.minimum=base.minimum;result.minimumItems=base.minimumItems;
@@ -376,8 +415,9 @@ export function buildPlans(settings,requestedModes=Object.keys(modes)){
     // Among equally close options keep the cheaper full basket.
     for(const plan of Object.values(result.plans)){
       const current=result.plans.budget;
-      const difference=macroDistance(plan,settings)-macroDistance(current,settings);
-      if(difference < -0.000001 || Math.abs(difference)<=0.000001 && plan.cost<current.cost) result.plans.budget=plan;
+      const preference=current?comparePlanPreferences(plan,current,settings):-1;
+      const difference=current?macroDistance(plan,settings)-macroDistance(current,settings):-Infinity;
+      if(preference<0 || preference===0 && (difference< -0.000001 || Math.abs(difference)<=0.000001 && plan.cost<current.cost)) result.plans.budget=plan;
     }
   }
   if(settings.days<=1) return result;
@@ -413,6 +453,9 @@ function searchPlans(settings,requestedModes){
   const activeShare=steps.reduce((n,step,i)=>n+step.occurrences*slotShares[slots[i%slots.length]],0)/days;
   const cache=new Map();
   const recent=new Set((settings.recentMenus??[]).flat().map(name=>name.trim().toLowerCase()));
+  const favorites=new Set(settings.favoriteMeals);
+  const pantry=settings.usePantry?settings.pantry??{}:{};
+  const hasPreferences=favorites.size>0 || Object.keys(pantry).length>0;
   function price(k,q){
     const key=k+':'+q;
     if(!cache.has(key)){
@@ -428,7 +471,8 @@ function searchPlans(settings,requestedModes){
     if(cart.some(p=>!p)) return null;
     const nutrients=nutritionTotals(m.items);
     const goalError=goals && activeShare>0?macroError(nutrients,goals,slotShares[m.slot]/activeShare):0;
-    return {m,parts,goalError,key:settings.maxOccurrences?'dish:'+dishKey(m):m.id,familiar:recent.has(dishKey(m)),estimate:cart.reduce((n,p)=>n+p.total*p.needed/p.bought,0),protein:nutrients[1],proteinKey:mainProtein(m),like:preference(m,settings),roll:shuffleKey(m.id,settings.seed)};
+    const name=dishKey(m);
+    return {m,parts,goalError,key:settings.maxOccurrences?'dish:'+name:m.id,familiar:recent.has(name),favorite:favorites.has(name)?name:null,estimate:cart.reduce((n,p)=>n+p.total*p.needed/p.bought,0),protein:nutrients[1],proteinKey:mainProtein(m),like:preference(m,settings),roll:shuffleKey(m.id,settings.seed)};
   }).filter(Boolean);
   const plans={};let minimum=null,minimumItems=[];
   for(const mode of requestedModes){
@@ -448,11 +492,13 @@ function searchPlans(settings,requestedModes){
       if(mode==='balanced') for(const c of list){
         if(c.m.family && !techniques.has(c.m.family)) techniques.set(c.m.family,c);
       }
-      return [...new Set([...list.slice(0,19),...techniques.values(),...cheap])];
+      const pantryChoices=Object.keys(pantry).length?list.map(c=>[c,inventoryCoverage(c.m.items,pantry)])
+        .filter(([,coverage])=>coverage>0).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([c])=>c):[];
+      return [...new Set([...list.slice(0,19),...techniques.values(),...cheap,...list.filter(c=>c.favorite),...pantryChoices])];
     });
     if(candidates.some((c,slot)=>!c.length && steps.some((s,i)=>s.portions && i%slots.length===slot))) continue;
     const proteinPrefixes=[];
-    let beam=[{meals:[],quantities:{},counts:{},protein:0,repeats:0,minutes:0,taste:0,goalError:0}];
+    let beam=[{meals:[],quantities:{},counts:{},protein:0,repeats:0,minutes:0,taste:0,goalError:0,coverage:0,favorites:0}];
     for(let i=0;i<steps.length;i++){
       const next=[],position=i%slots.length;
       const {portions,occurrences}=steps[i];
@@ -472,7 +518,13 @@ function searchPlans(settings,requestedModes){
         if(c.proteinKey && position>0 && proteinOptions.size>1 &&
           plan.meals.slice(-position).filter(m=>mainProtein(m)===c.proteinKey).length>=2) continue;
         const quantities={...plan.quantities};
-        for(const [k,q] of c.parts) quantities[k]=(quantities[k]??0)+q*portions;
+        let coverage=plan.coverage;
+        for(const [k,q] of c.parts){
+          const before=quantities[k]??0;
+          quantities[k]=before+q*portions;
+          const stock=pantry[k];
+          if(stock>0) coverage+=(Math.min(stock,rawQuantity(k,quantities[k]))-Math.min(stock,rawQuantity(k,before)))/stock;
+        }
         const items=Object.entries(quantities).map(([k,q])=>price(k,q));
         if(items.some(p=>!p)) continue;
         const cost=items.reduce((n,p)=>n+p.total,0);
@@ -498,16 +550,28 @@ function searchPlans(settings,requestedModes){
         }
         const goalError=plan.goalError+c.goalError*occurrences;
         score+=goalError*65000;
-        next.push({meals:[...plan.meals,c.m],quantities,counts:{...plan.counts,[c.key]:count+occurrences},cost,score,protein,minutes,repeats,taste,goalError});
+        const favorites=plan.favorites+Number(c.favorite!==null && !plan.meals.some(m=>dishKey(m)===c.favorite));
+        next.push({meals:[...plan.meals,c.m],quantities,counts:{...plan.counts,[c.key]:count+occurrences},cost,score,protein,minutes,repeats,taste,goalError,coverage,favorites});
       }
-      next.sort((a,b)=>a.score-b.score);
+      next.sort((a,b)=>{
+        if(hasPreferences){
+          const affordable=Number(a.cost>budget*100)-Number(b.cost>budget*100);
+          if(affordable) return affordable;
+          if(a.cost<=budget*100){
+            const coverage=b.coverage-a.coverage;
+            if(Math.abs(coverage)>1e-8) return coverage;
+            if(a.favorites!==b.favorites) return b.favorites-a.favorites;
+          }
+        }
+        return a.score-b.score;
+      });
       const seen=new Set();beam=[];
       for(const p of next){
         const signature=Object.entries(p.counts).sort().join('|');
         if(seen.has(signature)) continue;
         beam.push(p);seen.add(signature);if(beam.length===8) break;
       }
-      if(mode==='protein' && days>1 && next.length>beam.length){
+      if((mode==='protein' && days>1 || hasPreferences) && next.length>beam.length){
         const affordable=next.reduce((best,p)=>p.cost<best.cost?p:best);
         if(!beam.includes(affordable)) beam.push(affordable);
       }
@@ -525,25 +589,30 @@ function searchPlans(settings,requestedModes){
           if(!goals){plans[mode]=priced;break;}
           const current=plans[mode];
           const difference=current?macroDistance(priced,settings)-macroDistance(current,settings):-Infinity;
-          if(difference<0 || difference===0 && priced.cost<current.cost) plans[mode]=priced;
+          const preference=current?comparePlanPreferences(priced,current,settings):-1;
+          if(preference<0 || preference===0 && (difference<0 || difference===0 && priced.cost<current.cost)) plans[mode]=priced;
         }
       }
     }
-    if(mode==='protein' && days>1 && !plans.protein){
-      let mostProtein=-Infinity;
-      for(const plan of completeProteinMenus(profile,blocks,slots,proteinPrefixes)){
+    if(mode==='protein' && days>1 && (!plans.protein || limit>=days)){
+      const current=plans.protein;
+      let mostProtein=current?nutritionTotals(current.quantities)[1]:-Infinity;
+      // Weekly beam pruning can discard an affordable daily baseline that fits the full week.
+      for(const plan of completeProteinMenus(profile,blocks,slots,current?[[]]:proteinPrefixes)){
         const grams=nutritionTotals(plan.quantities)[1];
-        if(grams>mostProtein || grams===mostProtein && plan.cost<plans.protein.cost){
+        const preference=plans.protein?comparePlanPreferences(plan,plans.protein,settings):-1;
+        if(preference<0 || preference===0 && (grams>mostProtein || grams===mostProtein && plan.cost<plans.protein.cost)){
           plans.protein=plan;
           mostProtein=grams;
         }
-        if(!plans.budget || plan.cost<plans.budget.cost) plans.budget=plan;
+        const budgetPreference=plans.budget?comparePlanPreferences(plan,plans.budget,settings):-1;
+        if(budgetPreference<0 || budgetPreference===0 && plan.cost<plans.budget.cost) plans.budget=plan;
         if(minimum===null || plan.cost<minimum){minimum=plan.cost;minimumItems=plan.items;}
       }
     }
   }
-  const cheapest=Object.values(plans).sort((a,b)=>a.cost-b.cost)[0];
-  if(cheapest && (!plans.budget || !goals && cheapest.cost<plans.budget.cost)) plans.budget=cheapest;
+  const cheapest=Object.values(plans).sort((a,b)=>comparePlanPreferences(a,b,settings)||a.cost-b.cost)[0];
+  if(cheapest && (!plans.budget || !goals && (comparePlanPreferences(cheapest,plans.budget,settings)||cheapest.cost-plans.budget.cost)<0)) plans.budget=cheapest;
   return {plans,minimum,minimumItems};
 }
 
