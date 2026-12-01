@@ -25,7 +25,7 @@ function proteinPrep(f){
 }
 function make(family,slot,name,parts,extras,method,minutes){
   const items=Object.fromEntries(parts.map(([key,,,grams])=>[key,grams]));
-  return {id:['chef',family,slot,...parts.map(p=>p[0]),...Object.keys(extras)].join('-'),slot,name,items:{...items,...extras},method,minutes,generated:true};
+  return {id:['chef',family,slot,...parts.map(p=>p[0]),...Object.keys(extras)].join('-'),family,slot,name,items:{...items,...extras},method,minutes,generated:true};
 }
 export function* kitchen(){
   for(const g of grains) for(const v of greens) for(const f of fillings){
@@ -46,6 +46,38 @@ export function* kitchen(){
     for(const f of [['tuna','тунцом','тунец',100],['cheese','сыром','сыр',45],['eggs','яйцом','яйцо',2]]){
       const prep=f[0]==='eggs'?'Сварите яйца вкрутую и нарежьте.':f[0]==='tuna'?'Слейте жидкость с тунца и разделите его на кусочки.':'Нарежьте сыр кубиками.';
       for(const slot of ['lunch','dinner']) yield make('salad',slot,'Тёплый салат с '+f[1]+' и '+v[1]+' · '+g[1],[g,v,f],{oil:6},grainPrep(g)+' '+prep+' Нарежьте '+v[2]+', соедините с тёплой крупой и начинкой, заправьте маслом.',g[0]==='couscous'?15:25);
+    }
+  }
+  for(const v of greens){
+    yield make('omelet','breakfast','Омлет с '+v[1]+' и творожной начинкой',[v],{eggs:2,cottage:85,oil:6,bread:65},
+      'Мелко нарежьте '+v[2]+' и обжарьте в половине масла до мягкости. Переложите на тарелку. Вылейте взбитые яйца на смазанную сковороду. Когда яйца схватятся, выложите творог и овощи на одну половину. Сложите омлет, прогрейте под крышкой до готовности и подайте с хлебом.',20);
+  }
+  const pastaFillings=[...fillings.filter(f=>f[0]!=='cod'),['tuna','тунцом','тунец',100]];
+  for(const f of pastaFillings) for(const v of greens){
+    const prep=f[0]==='tuna'?'Слейте жидкость с тунца, разделите его на хлопья.':proteinPrep(f);
+    for(const slot of ['lunch','dinner']){
+      yield make('tomatopasta',slot,'Паста в томатном соусе с '+f[1]+' и '+v[1],[f,v],{pasta:90,tomato:150,oil:8},
+        'Сварите макароны по инструкции, сохраните немного воды. '+prep+' Мелко нарежьте '+v[2]+' и потушите в масле до мягкости. Добавьте нарезанные помидоры, дайте соку загустеть. Вмешайте начинку и макароны, добавьте немного воды от варки и прогрейте.',f[0]==='lentils'?40:f[0]==='tuna'?25:35);
+    }
+  }
+  const toastToppings=[
+    ['eggs','яйцом','cucumber','огурцом',2,'Сварите яйца вкрутую, очистите и нарежьте кружками.'],
+    ['tuna','тунцом','tomato','помидорами',80,'Слейте жидкость с тунца и разомните рыбу вилкой.'],
+    ['cottage','творогом','cucumber','огурцом',100,'Разотрите творог с ложкой воды до кремовой консистенции.'],
+    ['cheese','сыром','tomato','помидорами',35,'Нарежьте сыр тонкими ломтиками.'],
+  ];
+  for(const [key,filling,veg,vegetable,grams,prep] of toastToppings){
+    for(const slot of ['breakfast','snack']){
+      yield make('openface',slot,'Ржаные тосты с '+filling+' и '+vegetable,
+        [[key,filling,'',grams],[veg,vegetable,'',75]],{bread:80},
+        prep+' Подсушите хлеб на сухой сковороде. Тонко нарежьте '+(veg==='tomato'?'помидоры':'огурец')+' и разложите на тостах вместе с начинкой.',key==='eggs'?15:8);
+    }
+  }
+  for(const f of fruit){
+    for(const slot of ['breakfast','snack']){
+      const prep=f[0]==='berries'?'Выложите чернику сверху.':'Очистите и нарежьте '+f[2]+', выложите сверху.';
+      yield make('bakedoats',slot,'Запечённая овсянка с творогом и '+f[1],[f],{oats:55,cottage:100,eggs:1,milk:65},
+        'Разогрейте духовку до 180 °C. Разомните творог, вмешайте яйцо, молоко и хлопья. Переложите в небольшую форму, застеленную пергаментом. '+prep+' Выпекайте 25–30 минут, пока середина полностью не схватится.',40);
     }
   }
 }

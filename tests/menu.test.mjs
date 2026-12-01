@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ingredients,recipes,ingredientNutrition,nutritionTotals,productNutrition} from '../recipes.mjs';
-import {cookbook,allowedMeal,buildPlans,replaceMeal,quoteMeals,ingredientEdits,mealCost,basketForStore,portion,mealNutrition} from '../planner.mjs';
+import {cookbook,allowedMeal,buildPlans,replaceMeal,quoteMeals,ingredientEdits,mealCost,basketForStore,portion,mealNutrition,menuNutrition} from '../planner.mjs';
 import {validateIdea,invent} from '../ollama.mjs';
 import {batchRecipes,batchSchedule,splitCookedWeight} from '../batch.mjs';
 import initial from '../initial.mjs';
+import {dishVisual} from '../public/dish-photos.js';
 const settings={catalog:initial.moscow,selected:initial.moscow.map(s=>s.shop.key),excluded:[],calories:2250,days:3,people:2,budget:3500,seed:42,liked:['carrot'],disliked:['mushroom'],maxMinutes:40};
 test('Режимы, покупки и ограничения',()=>{
   const {plans}=buildPlans(settings);
@@ -21,6 +22,96 @@ test('Режимы, покупки и ограничения',()=>{
   assert(plans.veggie.meals.every(m=>Object.keys(m.items).every(k=>!ingredients[k].exclude?.some(x=>['meat','fish'].includes(x)))));
   assert(plans.balanced.meals.every(m=>!('mushroom' in m.items)));
 });
+test('Белковое меню на неделю укладывается в семь дневных бюджетов',()=>{
+  const opts={catalog:initial.moscow,selected:['market'],people:1,mealsPerDay:3,excluded:[],seed:1,mode:'protein'};
+  const day=buildPlans({...opts,days:1,budget:300}).plans.protein;
+  assert.ok(day && day.cost<=30000);
+  const week={...opts,days:7,budget:2100};
+  const repeated=quoteMeals(Array(7).fill(day.meals).flat(),week);
+  assert.ok(repeated && repeated.cost<=7*day.cost);
+  const {plans,minimum}=buildPlans(week);
+  assert.ok(plans.protein);
+  assert.deepEqual(plans.protein.meals.map(m=>m.slot),Array(7).fill(['breakfast','lunch','dinner']).flat());
+  assert.deepEqual(quoteMeals(plans.protein.meals,week),plans.protein);
+  assert.ok(nutritionTotals(plans.protein.quantities)[1]>=nutritionTotals(repeated.quantities)[1]);
+  assert.ok(plans.budget.cost<=repeated.cost && minimum<=plans.budget.cost);
+});
+
+test('Запасов на один белковый день недостаточно для недели без докупки',()=>{
+  const pantry={buckwheat:280,apple:200,cottage:137,carrot:270,lentils:153,onion:60,oil:18};
+  const opts={catalog:[],selected:[],pantry,excluded:[],people:1,seed:1};
+  assert.equal(buildPlans({...opts,days:1,budget:300}).plans.protein?.cost,0);
+  assert.equal(buildPlans({...opts,days:7,budget:2100}).plans.protein,undefined);
+});
+
+test('Лимит блюда действует на весь рацион, включая обеденную и вечернюю версии',()=>{
+  const opts={...settings,days:7,people:1,budget:2100,seed:1,calories:null,selected:['market'],
+    liked:[],disliked:[],maxMinutes:0,mealsPerDay:3,maxOccurrences:1};
+  const {plans}=buildPlans(opts);
+  assert.ok(plans.protein);
+  for(const plan of Object.values(plans)){
+    assert.equal(new Set(plan.meals.map(m=>m.name)).size,21);
+    assert.ok(plan.cost<=210000);
+  }
+  const lunch=cookbook.find(m=>m.id==='chef-salad-lunch-buckwheat-cucumber-tuna-oil');
+  const dinner=cookbook.find(m=>m.name===lunch.name && m.slot==='dinner');
+  const meals=[plans.protein.meals[0],portion(lunch,null),portion(dinner,null)];
+  const oneDay={...opts,budget:100000,days:1,people:3};
+  assert.ok(quoteMeals(meals,{...oneDay,maxOccurrences:2}));
+  assert.equal(quoteMeals(meals,oneDay),null);
+  assert.ok(quoteMeals(meals,{...oneDay,servings:{2:0}}));
+});
+
+test('Недельное белковое меню распределяет белок между днями в пределах бюджета',()=>{
+  const opts={...settings,days:7,people:1,calories:null,budget:2100,seed:1,liked:[],disliked:[],maxMinutes:0,selected:['market']};
+  const plan=buildPlans(opts).plans.protein;
+  const protein=menuNutrition(plan.meals,opts).days.map(n=>n[1]);
+  assert.ok(Math.max(...protein)-Math.min(...protein)<30,protein.join(', '));
+  assert.deepEqual(quoteMeals(plan.meals,{...opts,mode:'protein'}),plan);
+});
+
+test('Итоги КБЖУ складывают активные приёмы по одной порции до округления',()=>{
+  const opts={...settings,days:2,people:3,mealsPerDay:4,servings:{1:0,4:1,7:0}};
+  const plan=buildPlans(opts).plans.budget;
+  const nutrition=menuNutrition(plan.meals,opts);
+  const expected=plan.meals.map((m,i)=>opts.servings[i]===0?[0,0,0,0]:nutritionTotals(m.items));
+  for(let k=0;k<4;k++){
+    const sum=rows=>rows.reduce((n,row)=>n+row[k],0);
+    assert.equal(nutrition.days[0][k],sum(expected.slice(0,4)));
+    assert.equal(nutrition.days[1][k],sum(expected.slice(4)));
+    assert.equal(nutrition.total[k],sum(expected));
+  }
+});
+
+test('Каждая цель БЖУ приближает среднее на человека к выбранному значению',()=>{
+  const opts={catalog:initial.moscow,selected:['market'],people:2,days:3,mealsPerDay:3,
+    budget:4200,seed:1,excluded:[],servings:{2:0,5:1},mode:'balanced'};
+  const original=buildPlans(opts).plans.balanced;
+  const average=(plan,index)=>menuNutrition(plan.meals,opts).total[index]/opts.days;
+  for(const [index,key,goal] of [[1,'protein',145],[2,'fat',95],[3,'carbs',120]]){
+    const adjusted=buildPlans({...opts,macroGoals:{[key]:goal}}).plans.balanced;
+    assert.ok(Math.abs(average(adjusted,index)-goal)<Math.abs(average(original,index)-goal),key);
+    assert.deepEqual(quoteMeals(adjusted.meals,opts),adjusted);
+  }
+  const tight={...opts,budget:Math.ceil(original.cost/100),macroGoals:{carbs:25,fat:180}};
+  const possible=buildPlans(tight).plans.budget;
+  assert.ok(possible && possible.cost<=tight.budget*100);
+});
+
+test('Для заготовок лимит считается по подачам, корзина учитывает реальные порции',()=>{
+  const opts={...settings,days:7,people:2,calories:null,mealsPerDay:3,batchMode:true,
+    maxOccurrences:2,budget:10000,liked:[],disliked:[],maxMinutes:0,servings:{1:0,5:4}};
+  const {plans}=buildPlans(opts);
+  assert.ok(plans.budget);
+  for(const [mode,plan] of Object.entries(plans)){
+    const batches=batchSchedule(plan.meals,opts.people,3,opts.servings);
+    assert.ok(batches.every(b=>b.uses.length<=2));
+    assert.equal(batches.reduce((n,b)=>n+b.servings,0),42);
+    assert.deepEqual(quoteMeals(plan.meals,{...opts,mode}),plan);
+  }
+  assert.deepEqual(buildPlans({...opts,servings:{},maxOccurrences:1}).plans,{});
+});
+
 test('Блюда воспроизводимы по ID, новая подборка меняет меню',()=>{
   assert.equal(new Set(cookbook.map(r=>r.id)).size,cookbook.length);
   assert(cookbook.length>recipes.length+300);
@@ -29,6 +120,34 @@ test('Блюда воспроизводимы по ID, новая подборк
   assert.deepEqual(ids(5),ids(5));assert.notDeepEqual(ids(5),ids(3782));
   assert.deepEqual(buildPlans({...settings,selected:[]}).plans,{});
 });
+test('Примеры подачи учитывают технику и основной продукт, в том числе в старом меню',()=>{
+  const generated=cookbook.filter(m=>m.generated);
+  for(const meal of generated){
+    const visual=dishVisual(meal,0);
+    assert.match(visual,/dish-atlas/,meal.id);
+    assert.doesNotMatch(visual,/figcaption|Пример подачи/,meal.id);
+  }
+  const soup=generated.find(m=>m.family==='soup' && m.items.cod);
+  const skillet=generated.find(m=>m.family==='skillet' && m.items.cod);
+  const vegetarian=generated.find(m=>m.family==='soup' && m.items.lentils);
+  assert.notEqual(dishVisual(soup,0),dishVisual(skillet,0));
+  assert.notEqual(dishVisual(soup,0),dishVisual(vegetarian,0));
+  assert.equal(dishVisual(soup,0),dishVisual({...soup,family:undefined},0));
+  assert.match(dishVisual({id:'local-42',items:{rice:100}},0),/canvas/);
+});
+
+test('История подборок уменьшает повторы и сохраняет допустимость меню',()=>{
+  const opts={catalog:initial.moscow,selected:initial.moscow.map(s=>s.shop.key),people:1,days:3,mealsPerDay:4,budget:3500,seed:1,excluded:[]};
+  const previous=buildPlans(opts).plans.balanced.meals.map(m=>m.name);
+  const next=buildPlans({...opts,recentMenus:[previous]}).plans.balanced;
+  assert.ok(next.meals.filter(m=>previous.includes(m.name)).length<previous.length/2);
+  assert.deepEqual(next,quoteMeals(next.meals,{...opts,mode:'balanced'}));
+  const pantry={buckwheat:280,apple:200,cottage:137,carrot:270,lentils:153,onion:60,oil:18};
+  const limited={...opts,days:1,mealsPerDay:3,catalog:[],selected:[],pantry,budget:300};
+  const only=buildPlans(limited).plans.budget;
+  assert.equal(buildPlans({...limited,recentMenus:[only.meals.map(m=>m.name)]}).plans.budget.cost,0);
+});
+
 test('ИИ-повар принимает только разрешённые продукты и порции',()=>{
   const request={slot:'lunch',keys:['rice','carrot'],maxMinutes:25};
   const draft={name:'Рис с морковными лентами',minutes:23,steps:['Сварите рис.','Нарежьте морковь лентами и потушите с водой.'],products:[{key:'rice',quantity:85},{key:'carrot',quantity:110}]};

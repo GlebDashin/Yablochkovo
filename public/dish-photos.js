@@ -24,14 +24,47 @@ const solidColors={beet:'#892741',cabbage:'#a4bd68',orange:'#eb932d',sourcream:'
 const staples=new Set(['rice','buckwheat','pasta','bulgur','couscous','oats','lentils','beans','potato','bread']);
 let cutouts;
 
+const proteins=['chicken','turkey','cod','lentils'];
+const fruits=['apple','banana','berries','orange'];
+const saladVegetables=['cucumber','tomato','pepper'];
+const pantryPhotos=new Map([['milk-rice',7],['snack-apple',11],['snack-banana',15]]);
+const servingPhotos=new Map([
+  ['skillet',['grains',0,proteins]],['soup',['grains',1,proteins]],
+  ['crust',['grains',2,proteins]],['layers',['grains',3,fruits]],
+  ['omelet',['breakfast-pasta',0,['carrot','pepper','broccoli','mushroom']]],
+  ['tomatopasta',['breakfast-pasta',1,['chicken','turkey','lentils','tuna']]],
+  ['openface',['breakfast-pasta',2,['eggs','tuna','cottage','cheese']]],
+  ['bakedoats',['breakfast-pasta',3,fruits]],
+]);
+
+function atlasPhoto(atlas,tile){
+  const x=(tile%4)*100/3,y=Math.floor(tile/4)*100/3;
+  return `<span class="dish-visual dish-atlas dish-atlas-${atlas}" aria-hidden="true" style="background-position:${x}% ${y}%"></span>`;
+}
 export function dishVisual(meal,index){
   const id=sharedPhotos[meal.id]??meal.id;
   for(const [atlas,ids] of [['batch',batchPhotos],['recipe',recipePhotos]]){
     const tile=ids.indexOf(id);
-    if(tile!==-1){
-      const x=(tile%4)*100/3,y=Math.floor(tile/4)*100/3;
-      return `<span class="dish-visual dish-atlas dish-atlas-${atlas}" role="img" aria-label="Пример подачи этого блюда" style="background-position:${x}% ${y}%"></span>`;
-    }
+    if(tile!==-1) return atlasPhoto(atlas,tile);
+  }
+  if(pantryPhotos.has(id)) return atlasPhoto('salads',pantryPhotos.get(id));
+  // Saved menus from earlier versions encode the cooking technique in the recipe ID.
+  const family=meal.family??(meal.id.startsWith('chef-')?meal.id.split('-')[1]:null);
+  let photo=servingPhotos.get(family);
+  if(family==='salad'){
+    const row=['tuna','cheese','eggs'].findIndex(key=>Object.hasOwn(meal.items,key));
+    if(row!==-1) photo=['salads',row,saladVegetables];
+  }
+  if(family==='cakes'){
+    // The first ingredient in the recipe ID is the grated base of the fritter.
+    const column=['potato','zucchini','carrot'].indexOf(meal.id.split('-')[3]);
+    if(column!==-1) return atlasPhoto('salads',12+column);
+  }
+  if(family==='omelet' && Object.hasOwn(meal.items,'zucchini')) return atlasPhoto('salads',3);
+  if(photo){
+    const [atlas,row,ingredients]=photo;
+    const column=ingredients.findIndex(key=>Object.hasOwn(meal.items,key));
+    if(column!==-1) return atlasPhoto(atlas,row*4+column);
   }
   return `<canvas width="250" height="250" class="dish-visual dish-composed" data-dish-index="${index}" role="img" aria-label="Иллюстрация блюда из его ингредиентов"></canvas>`;
 }

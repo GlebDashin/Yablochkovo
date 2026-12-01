@@ -1,4 +1,5 @@
-import {shops,matchesIngredient,normalize,openMcp,VKUS_MCP_URL} from './catalog.mjs';
+import {shops,matchesIngredient,normalize} from './catalog.mjs';
+import {reviewOrder} from './order.mjs';
 import {ingredients} from './recipes.mjs';
 import initial from './initial.mjs';
 import fivePublic from './data/five-public.json' with {type:'json'};
@@ -77,7 +78,8 @@ async function catalog(env,city,withOffers=false){
   }
   const all=[...networks.values()];
   const five=networks.get('five');
-  if(five && !five.checkedAt){
+  const referenceAge=Date.now()-Date.parse(fivePublic.capturedOn+'T00:00:00+03:00');
+  if(five && !five.checkedAt && referenceAge>=0 && referenceAge<MAX_SNAPSHOT){
     five.scope='reference';
     five.shop.label='Справочные цены 5ka.ru · без адреса доставки';
     for(const item of fiveReference){
@@ -181,52 +183,22 @@ async function cartProducts(env,city,shop,requestItems){
   const indexed=new Map(products.map(p=>[p.id+':'+(p.storeId??''),p]));
   const requested=new Map();
   for(const item of requestItems){
-    if(!item || !Number.isSafeInteger(item.id) || !Number.isSafeInteger(item.quantity) || item.quantity<1 || item.quantity>100000) throw Error('Некорректное количество.');
+    if(!item || !Number.isSafeInteger(item.id) || item.id<1 || !Number.isSafeInteger(item.quantity) || item.quantity<1 || item.quantity>100000) throw Error('Некорректная позиция корзины.');
     const key=item.id+':'+(item.storeId??'');
-    const p=indexed.get(key);
-    if(!p) throw Error('Товар больше недоступен. Обновите цены.');
-    const quantity=(requested.get(key)?.quantity??0)+item.quantity;
-    requested.set(key,{p,quantity});
+    const product=indexed.get(key);
+    const p=product??{id:item.id,isWeight:item.isWeight===true,
+      name:typeof item.name==='string' && item.name.length<=250?item.name:'Товар №'+item.id};
+    const quantity=(requested.get(p.id)?.quantity??0)+item.quantity;
+    if(quantity>100000) throw Error('Слишком большое количество товара.');
+    const needed=item.needed??(p.isWeight?item.quantity:item.quantity*(p.size??1));
+    if(!Number.isSafeInteger(needed) || needed<1 || needed>100000000) throw Error('Некорректное количество для меню.');
+    requested.set(p.id,{p,quantity,needed:(requested.get(p.id)?.needed??0)+needed,missingFromCatalog:!product || !!requested.get(p.id)?.missingFromCatalog});
   }
   return [...requested.values()];
 }
 
-export async function createLentaCart(env,city,requestItems,connect=openMcp){
-  const requested=await cartProducts(env,city,'lenta',requestItems);
-  const client=await connect();
-  const lines=new Map();
-  for(let offset=0;offset<requested.length;offset+=4){
-    const block=await Promise.all(requested.slice(offset,offset+4).map(async({p,quantity})=>{
-      if(!p.isWeight) return {id:p.id,quantity};
-      const {item}=await client('storefront_product_details',{id:p.id,storeId:p.storeId,channel:'lo'});
-      const {weightGrams,saleLimit,isWeight}=item??{};
-      if(!isWeight || !Number.isSafeInteger(weightGrams) || weightGrams<1 || !Number.isSafeInteger(saleLimit?.step) || saleLimit.step<1){
-        throw Error('Лента не подтвердила фасовку товара «'+p.name+'».');
-      }
-      const count=Math.ceil(Math.max(quantity/weightGrams,saleLimit.min??1)/saleLimit.step)*saleLimit.step;
-      if(Number.isSafeInteger(saleLimit.max) && count>saleLimit.max) throw Error('Лента не подтвердила нужное количество товара «'+p.name+'».');
-      return {id:p.id,quantity:count};
-    }));
-    for(const {id,quantity} of block) lines.set(id,(lines.get(id)??0)+quantity);
-  }
-  const {link}=await client('storefront_cart_link_create',{items:[...lines].map(([id,quantity])=>({id,quantity}))});
-  const url=new URL(link);
-  if(url.origin!=='https://lenta.com' || !url.searchParams.has('share_id')) throw Error('Лента не вернула ссылку на корзину.');
-  return url.href;
-}
-
-export async function createVkusCart(env,city,requestItems,connect=()=>openMcp(VKUS_MCP_URL)){
-  const requested=await cartProducts(env,city,'vkus',requestItems);
-  const products=requested.map(({p,quantity})=>{
-    const q=p.isWeight?Math.round(quantity/10)/100:quantity;
-    if(q<.01 || q>40) throw Error('Превышен лимит ВкусВилла для «'+p.name+'».');
-    return {id:p.id,q};
-  });
-  const client=await connect();
-  const {link}=await client('vkusvill_cart_link_create',{products});
-  const url=new URL(link);
-  if(url.origin!=='https://vkusvill.ru' || url.pathname!=='/mobile' || !url.searchParams.has('basket') || !url.searchParams.get('share')){
-    throw Error('ВкусВилл не вернул ссылку на корзину.');
-  }
-  return url.href;
+export async function menuCart(env,shop,input,options){
+  if(!['vkus','lenta'].includes(shop)) throw Error('Для этой сети передача корзины недоступна.');
+  const requested=await cartProducts(env,input.city,shop,input.items);
+  return reviewOrder(shop,requested,{...input,cityName:cities[input.city]},options);
 }

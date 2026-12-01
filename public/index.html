@@ -29,7 +29,7 @@
   </section>
   <section id="planner" class="workspace" hidden tabindex="-1" aria-label="Планировщик">
     <aside class="settings">
-      <h2>Настройки</h2>
+      <details id="settings-panel" open><summary>Бюджет и порции <small id="settings-overview"></small></summary>
       <div class="setting budget-setting">
         <label for="budget">Бюджет на продукты</label>
         <div class="money"><input id="budget" type="number" inputmode="numeric" min="100" max="100000" value="3500" step="1"><span>₽</span></div>
@@ -40,6 +40,23 @@
         <div><span id="people-label">Человек</span><div id="people" class="segmented" role="group" aria-labelledby="people-label"></div></div>
         <div><span id="days-label">Дней</span><div id="days" class="segmented" role="group" aria-labelledby="days-label"></div></div>
       </div>
+      </details>
+      <div class="setting variety-setting">
+        <label for="variety">Разнообразие меню</label>
+        <output id="variety-value" for="variety">Без ограничения повторов</output>
+        <input id="variety" type="range" min="0" max="7" step="1" value="0" aria-valuetext="Без ограничения повторов">
+        <div class="range-labels" aria-hidden="true"><span>Можно повторять</span><span>Без повторов</span></div>
+      </div>
+      <fieldset id="shopping-settings" class="setting">
+        <legend>Где покупать</legend>
+        <div class="shopping-switch">
+          <label><input type="radio" name="shopping-mode" value="single" checked><span>Один магазин</span></label>
+          <label><input type="radio" name="shopping-mode" value="multi"><span>Несколько магазинов</span></label>
+        </div>
+        <label id="single-choice" class="shop-setting">Сеть<select id="store-choice"><option value="">Любая сеть</option></select></label>
+        <div id="multi-choice" hidden><span>Искать продукты в сетях</span><div id="network-choices"></div></div>
+      </fieldset>
+      <details id="more-settings" class="more-settings"><summary>Дополнительные настройки</summary>
       <div class="setting"><span id="meals-label">Приёмов пищи в день</span><div id="mealsPerDay" class="segmented" role="group" aria-labelledby="meals-label"></div></div>
       <div class="setting batch-setting">
         <label for="batch-mode"><input id="batch-mode" type="checkbox"> Готовить за один день</label>
@@ -50,10 +67,8 @@
         <div class="energy-input"><input id="calories" type="number" min="300" max="6000" step="1" placeholder="2000" aria-describedby="energy-help"><span>ккал</span></div>
         <small id="energy-help">Если оставить пустым, меню рассчитано примерно на 2000 ккал в день.</small>
       </div>
-      <div class="setting"><h3>Магазины</h3><div id="stores" class="stores"></div>
-        <button type="button" id="refresh" class="link-button"><span aria-hidden="true">↻</span> Обновить цены</button>
-        <small class="sync-note" id="sync-info" role="status"></small>
-      </div>
+      <details class="setting"><summary>Цены и карты скидок</summary><div id="cards-owned"></div>
+        <button type="button" id="refresh" class="link-button">Обновить цены</button><small class="sync-note" id="sync-info" role="status"></small></details>
       <div class="setting exclusions"><h3>Исключить из меню</h3><div id="preferences" class="preferences" role="group" aria-label="Исключить из меню"></div></div>
       <div class="setting personal"><h3>Мои предпочтения</h3>
         <label for="max-minutes">Время на одно блюдо</label><select id="max-minutes"><option value="0">Любое</option><option value="15">До 15 минут</option><option value="25">До 25 минут</option><option value="40">До 40 минут</option><option value="60">До часа</option></select>
@@ -63,21 +78,45 @@
           <div class="taste-buttons"><button id="like">Люблю</button><button id="avoid">Не ем</button></div><div id="taste-list"></div>
         </details>
       </div>
-    </aside>
+      <details class="setting"><summary>Порции по дням</summary><label>День <select id="portion-day"></select></label><div id="portion-slots"></div></details>
+      <details class="setting"><summary>Повар для замен</summary><label id="chef-choice">Повар для замены<select id="chef-engine"><option value="builtin">Встроенный конструктор</option><option value="ollama">Локальная модель Ollama</option></select></label>
+        <div id="wish-field" hidden><label for="chef-wish">Пожелание повару</label><textarea id="chef-wish" rows="2" maxlength="300" placeholder="Например, хочу хрустящую корочку и кисло-сладкий соус"></textarea></div>
+        <small id="chef-info"></small>
+      </details>
+      </details></aside>
     <div class="results">
       <header class="result-title"><div><h2>Ваше меню</h2><p id="subtitle"></p></div><span id="source-status" class="source-status" aria-live="polite"></span></header>
       <div id="result-status" class="sr-only" aria-live="polite"></div>
-      <section class="chef-panel"><div><h3>Кухня Яблочково</h3><p id="chef-panel-description">Соберите другую подборку или попросите повара заменить одно блюдо.</p></div>
-        <button id="remix">Другая подборка</button><label id="chef-choice">Повар для замены<select id="chef-engine"><option value="builtin">Встроенный конструктор</option><option value="ollama">Локальная модель Ollama</option></select></label>
-        <div id="wish-field" hidden><label for="chef-wish">Пожелание повару</label><textarea id="chef-wish" rows="2" maxlength="300" placeholder="Например, хочу хрустящую корочку и кисло-сладкий соус"></textarea></div>
-        <small id="chef-info"></small>
-      </section>
-      <div id="content"></div><p id="swap-status" role="status"></p>
+      <div id="mode-choices" class="cards" role="group" aria-label="Варианты меню"></div>
+      <div class="plan-actions"><button id="remix">Другая подборка</button><button id="save-plan" hidden>Сохранить меню</button><button id="saved-plan" hidden>Моё сохранённое меню</button><button id="undo" hidden>Отменить замену</button></div>
+      <p id="saved-status" role="status" hidden></p>
+      <div id="content"></div>
+      <fieldset id="macro-goals" hidden>
+        <legend>БЖУ · факт / цель, г в день</legend>
+        <div class="macro-rows">
+          <div><label for="goal-protein">Белки</label><div class="macro-pair"><output id="actual-protein" aria-label="Белки в меню"></output> / <input id="grams-protein" data-grams="protein" aria-label="Цель по белкам, г" type="number" min="0" max="2000" step="1" placeholder="авто"></div><input id="goal-protein" data-macro="protein" type="range" min="0" step="1"></div>
+          <div><label for="goal-fat">Жиры</label><div class="macro-pair"><output id="actual-fat" aria-label="Жиры в меню"></output> / <input id="grams-fat" data-grams="fat" aria-label="Цель по жирам, г" type="number" min="0" max="2000" step="1" placeholder="авто"></div><input id="goal-fat" data-macro="fat" type="range" min="0" step="1"></div>
+          <div><label for="goal-carbs">Углеводы</label><div class="macro-pair"><output id="actual-carbs" aria-label="Углеводы в меню"></output> / <input id="grams-carbs" data-grams="carbs" aria-label="Цель по углеводам, г" type="number" min="0" max="2000" step="1" placeholder="авто"></div><input id="goal-carbs" data-macro="carbs" type="range" min="0" step="1"></div>
+        </div>
+        <div class="macro-feedback"><small id="macro-progress" role="status"></small>
+          <button type="button" class="link-button" id="macro-offer" hidden></button>
+          <button type="button" class="link-button" id="reset-macros" hidden>Сбросить цели</button></div>
+      </fieldset>
+      <p id="swap-status" role="status"></p>
     </div>
   </section>
 </main>
-<button type="button" class="collectible" id="collectible" aria-label="Собрать яблоко" hidden><img src="/apple.png" alt=""></button>
-<div class="apple-basket" id="apple-basket" aria-label="Собрано яблок" role="status"><span id="apple-fill" aria-hidden="true"></span><span class="basket-shape" aria-hidden="true"></span><b id="apple-count">0</b></div>
+<dialog id="order-dialog" aria-labelledby="order-title">
+  <header><h2 id="order-title">Заказать продукты</h2><form method="dialog"><button aria-label="Закрыть">×</button></form></header>
+  <form id="order-form">
+    <label>Магазин <select id="order-shop"></select></label>
+    <label id="order-address-label"><span id="order-city"></span><input id="order-address" autocomplete="street-address" maxlength="200" minlength="4" placeholder="Улица и дом"></label>
+    <p id="order-estimate"></p><p id="order-missing" hidden></p>
+    <p id="order-vkus-help" hidden>Передайте список в корзину ВкусВилла. В магазине войдите в свой аккаунт и выберите адрес доставки — там появятся наличие и итоговая цена.</p>
+    <button class="order-primary" type="submit">Проверить наличие</button>
+  </form>
+  <div id="order-review" aria-live="polite"></div>
+</dialog>
 <dialog id="ingredient-editor" aria-labelledby="ingredient-title">
   <form method="dialog"><button aria-label="Закрыть" autofocus>×</button></form>
   <h2 id="ingredient-title"></h2><p id="ingredient-energy"></p><p id="ingredient-instructions"></p><div id="ingredient-options"></div>
@@ -86,6 +125,7 @@
   <form method="dialog"><button aria-label="Закрыть карточку" autofocus>×</button></form>
   <div id="quick-body"></div>
 </dialog>
+<details id="phone-links" class="phone-links wrap" hidden><summary>Открыть на телефоне</summary><p>Откройте ссылку на телефоне в той же сети Wi-Fi.</p><div></div></details>
 <footer class="site-footer wrap"><span>Яблочково</span><span>Стоимость доставки и наличие по вашему адресу уточняются в магазине.</span></footer>
 </body>
 </html>

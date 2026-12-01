@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {lookupShop,shops,matchesIngredient,normalize} from '../catalog.mjs';
-import {api,createLentaCart,createVkusCart} from '../server.mjs';
+import {api,menuCart} from '../server.mjs';
 import {basketForStore,buildPlans} from '../planner.mjs';
 
 test('Фасовка в КГ и Л распознаётся без зависимости от регистра',async t=>{
@@ -50,7 +50,8 @@ test('Весовая цена Ленты берётся за килограмм,
   assert.equal(parsed.storeId,shop.id);
 });
 
-test('Справочный снимок Пятёрочки используется в базе, меню и сравнении корзин',async()=>{
+test('Справочный снимок Пятёрочки используется в базе, меню и сравнении корзин',async t=>{
+  t.mock.method(Date,'now',()=>Date.parse('2026-11-30T12:00:00+03:00'));
   const request=path=>new Request('http://localhost'+path);
   const base=await (await api(request('/api/base?city=petersburg'))).json();
   const products=base.products.filter(p=>p.shop==='five');
@@ -86,20 +87,29 @@ test('Товар из одной базы переносится в корзин
   const mockDB={prepare(){return {bind(key){return {first(){const s=key.endsWith(':market')?make('market',123):key.endsWith(':vkus')?make('vkus',124):null;
     return s?{checked_at:now,payload:JSON.stringify(s)}:null;}};}};}};
   const makeLenta=async()=>async(name,args)=>{
+    if(name==='storefront_resolve_store') return {addressUsed:args.address,hubs:[{aliasId:1453,format:'super',address:'Магазин'}]};
     if(name==='storefront_product_details'){
       assert.equal(args.storeId,1453);
-      return {item:{isWeight:true,weightGrams:250,saleLimit:{min:2,step:2,max:20}}};
+      return {storeId:1453,channel:'lo',item:{id:123,stock:4,price:25,isWeight:true,weightGrams:250,saleLimit:{min:2,step:2,max:20}}};
     }
     assert.deepEqual(args.items,[{id:123,quantity:4}]);
     return {link:'https://lenta.com/basket/?share_id=test'};
   };
   const makeVkus=async()=>async(name,args)=>{
+    if(name==='vkusvill_product_details') return {id:124,unit:'кг',available_quantity:.7,price:{current:100,currency:'RUB'}};
     assert.equal(name,'vkusvill_cart_link_create');
     assert.deepEqual(args.products,[{id:124,q:.7}]);
     return {link:'https://vkusvill.ru/mobile?basket&share=42'};
   };
-  assert.match(await createLentaCart({DB:mockDB},'moscow',[{id:123,storeId:1453,quantity:700}],makeLenta),/share_id=test/);
-  assert.match(await createVkusCart({DB:mockDB},'moscow',[{id:124,quantity:700}],makeVkus),/share=42/);
+  for(const [shop,item,options,match,total] of [
+    ['lenta',{id:123,storeId:1453},{connect:makeLenta},/share_id=test/,10000],
+    ['vkus',{id:124},{connect:makeVkus,accessToken:'test-token'},/share=42/,7000],
+  ]){
+    const input={city:'moscow',address:'Тестовая, 1',items:[{...item,quantity:300},{...item,quantity:400}],action:'check'};
+    const review=await menuCart({DB:mockDB},shop,input,options);
+    assert.equal(review.rows.length,1);assert.equal(review.total,total);
+    assert.match((await menuCart({DB:mockDB},shop,{...input,action:'create',revision:review.revision},options)).url,match);
+  }
 });
 
 test('Расширенный каталог отличает сырьё от сладостей, консервов и готовых блюд',()=>{

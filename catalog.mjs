@@ -46,14 +46,15 @@ async function parseRpc(res){
   }
   return JSON.parse(body);
 }
-export async function openMcp(endpoint=MCP_URL){
-  const res=await fetch(endpoint,{method:'POST',headers,signal:timeout(),body:JSON.stringify(jsonRpc('initialize',{
+export async function openMcp(endpoint=MCP_URL,accessToken){
+  const credentials=accessToken?{...headers,Authorization:'Bearer '+accessToken}:headers;
+  const res=await fetch(endpoint,{method:'POST',headers:credentials,signal:timeout(),body:JSON.stringify(jsonRpc('initialize',{
     protocolVersion:'2025-03-26', capabilities:{},clientInfo:{name:'yablochkovo',version:'2.0'}
   }))});
   const value=await parseRpc(res);
   if(!value.result?.protocolVersion) throw Error('Не удалось открыть MCP');
   const session=res.headers.get('mcp-session-id');
-  const sessionHeaders={...headers,'MCP-Protocol-Version':value.result.protocolVersion};
+  const sessionHeaders={...credentials,'MCP-Protocol-Version':value.result.protocolVersion};
   if(session) sessionHeaders['Mcp-Session-Id']=session;
   const ready=await fetch(endpoint,{method:'POST',headers:sessionHeaders,signal:timeout(),body:JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})});
   await ready.text();
@@ -69,7 +70,7 @@ export async function openMcp(endpoint=MCP_URL){
     return data.data;
   };
 }
-function amount(text,unit){
+export function amount(text,unit){
   const pattern=unit==='шт' ? /(\d+)\s*шт(?![а-я])/iu
     : unit==='мл' ? /(\d+(?:[.,]\d+)?)\s*(мл|л|кг|г)(?![а-я])/iu
       : /(\d+(?:[.,]\d+)?)\s*(кг|г)(?![а-я])/iu;

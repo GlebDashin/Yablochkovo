@@ -80,10 +80,11 @@ function storageFor(day,meal,freshOnly){
   return day<fridgeDays?'Холодильник':'Морозилка';
 }
 
-export function batchSchedule(meals,people,mealsPerDay){
+export function batchSchedule(meals,people,mealsPerDay,servings={}){
   const batches=new Map();
   for(const [index,meal] of meals.entries()){
-    if(!meal.batch) continue;
+    const portions=servings[index]??people;
+    if(!meal.batch || !portions) continue;
     const key=meal.id+':'+JSON.stringify(meal.items);
     if(!batches.has(key)){
       const fresh=Object.fromEntries(Object.entries(meal.items).filter(([id])=>meal.batch.fresh.includes(id)));
@@ -96,8 +97,8 @@ export function batchSchedule(meals,people,mealsPerDay){
     }
     const entry=batches.get(key);
     const day=Math.floor(index/mealsPerDay);
-    entry.uses.push({index,day,portions:people,storage:storageFor(day,meal,!Object.keys(entry.cook).length)});
-    entry.servings+=people;
+    entry.uses.push({index,day,portions,storage:storageFor(day,meal,!Object.keys(entry.cook).length)});
+    entry.servings+=portions;
   }
   return [...batches.values()];
 }
